@@ -9,6 +9,11 @@ name: Dependabot auto-merge
 #   enforces that gate.
 # - main runs a merge queue (merge_group), so the queue ruleset — not this
 #   workflow — picks the merge strategy. Requires the AUTOMERGE_PAT secret.
+# - Runtime-boundary packages are never auto-merged (verbara-meta ADR-0030,
+#   addendum 2026-12-03): a PR that updates one of BOUNDARY_PACKAGES, alone or
+#   inside a group (npm-security groups every package), waits for a person who
+#   measures it against a real Platform first. These are the packages that talk
+#   to the server in production: the real-time channel and the softphone.
 
 on:
   pull_request:
@@ -31,10 +36,27 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # The hold script runs from the base branch, never from the PR's tree, and
+      # the checkout keeps no token.
+      - name: Check out the base branch for the hold script
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Hold runtime-boundary packages for review
+        id: boundary
+        env:
+          DEPS: ${{ steps.metadata.outputs.dependency-names }}
+          BOUNDARY_PACKAGES: '@microsoft/signalr sip.js'
+        # Exact name match over the comma-separated list, never a substring.
+        run: bash scripts/ci/runtime-boundary-held.sh >> "$GITHUB_OUTPUT"
+
       - name: Enable auto-merge for patch + minor
         if: |
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+          steps.boundary.outputs.held == '' &&
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+           steps.metadata.outputs.update-type == 'version-update:semver-minor')
         # No merge-method flag: with the merge queue active on main, the queue
         # ruleset dictates the strategy. Passing --squash here is rejected
         # ("The merge strategy for main is set by the merge queue") and silently
@@ -50,6 +72,16 @@ jobs:
           # PR stuck. See github/community#70310 and the 2026-05-22 session that
           # diagnosed this on Verbara.Sdk PR #19/#20.
           GH_TOKEN: ${{ secrets.AUTOMERGE_PAT }}
+
+      - name: Comment on runtime-boundary updates (manual review required)
+        if: steps.boundary.outputs.held != ''
+        run: |
+          gh pr comment "$PR_URL" --body \
+            "Runtime-boundary package update (${HELD}). Auto-merge skipped: measure it against a real Platform before merging (verbara-meta ADR-0030)."
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HELD: ${{ steps.boundary.outputs.held }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment on major updates (manual review required)
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'

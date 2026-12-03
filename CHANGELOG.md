@@ -11,6 +11,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Dependabot no longer auto-merges `@microsoft/signalr` or `sip.js`.** They are the packages that talk to the
+  server in production: the real-time channel and the softphone. A patch or minor update of either, alone or inside a
+  group such as the security group, now gets a comment and waits for a person who measures it against a real
+  Platform (verbara-meta ADR-0030). Every other patch and minor update still merges on its own after CI.
+  `scripts/ci/runtime-boundary-held.sh` matches the names exactly, and CI runs its tests.
+
 - **CI type-checks the unit test files.** vitest runs tests without checking their types, and no TypeScript project
   covered them, so a test could call a function with the wrong arguments, or mock a hook in a shape the code no
   longer has, and still pass. `tsconfig.test.json` now covers every test file vitest collects (`src/**/*.test.*`,
