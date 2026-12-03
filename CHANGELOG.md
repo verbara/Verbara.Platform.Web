@@ -60,6 +60,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   undeclared. It now reads the `paths` interface token by token, so any layout of the same types gives the same
   routes, and a copy from which no route can be read fails with that reason instead. (#593)
 
+### Dependencies
+
+- **`ws` 7.5.11 → 7.5.14** (via `@microsoft/signalr`), for the upstream advisory GHSA-37g9-w4hg-h9qr (HIGH: memory
+  exhaustion through unbounded automatic pong responses, `>=7.0.0 <7.5.14`) that turned CI's `audit` step red on every
+  pull request. Lock file only; `ws` serves SignalR's Node transport, and the browser bundle uses the native WebSocket.
+
 ## [3.32.1-web] - 2026-11-25
 
 A patch on v3.32.0-web: a holiday's dialing window is saved again, the web image starts where resolv.conf lists no
