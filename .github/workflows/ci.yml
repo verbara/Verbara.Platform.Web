@@ -264,6 +264,11 @@ jobs:
       - name: Run api-types-freshness workflow step tests
         run: bash scripts/tests/test_api_types_freshness.sh
 
+      # dependabot-auto-merge.yml's runtime-boundary hold (verbara-meta ADR-0030): a boundary
+      # package alone or inside a group is held, a look-alike name is not. Pure bash.
+      - name: Run runtime-boundary hold unit tests
+        run: bash scripts/tests/test_runtime_boundary_held.sh
+
   i18n:
     name: i18n
     needs: gate
