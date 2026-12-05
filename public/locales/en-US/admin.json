@@ -303,10 +303,25 @@
     "editDescription": "Update queue configuration.",
     "validation": {
       "nameRequired": "Name is required",
-      "wrapUpSecondsRange": "Enter a whole number from 0 to 600"
+      "wrapUpSecondsRange": "Enter a whole number from 0 to 600",
+      "csatSamplingRateRange": "Enter a whole number from 0 to 100"
     },
     "namePlaceholder": "Support",
-    "autoAnswerDefault": "Auto-answer by default"
+    "autoAnswerDefault": "Auto-answer by default",
+    "csat": {
+      "tab": "Customer satisfaction",
+      "enabled": "Ask customers to rate conversations",
+      "preferredChannel": "Preferred survey channel",
+      "preferredChannelOptions": {
+        "auto": "Automatic",
+        "voice": "Voice",
+        "webchat": "Web chat",
+        "email": "Email",
+        "sms": "SMS"
+      },
+      "preferredChannelHelp": "Email and SMS send the survey to the contact's address on that channel. Voice and Web chat apply only to conversations on that channel. Otherwise, or when the contact has no address there, the survey uses the conversation's own channel.",
+      "samplingRate": "Share of conversations surveyed (%)"
+    }
   },
   "queue-members": {
     "add": "Add agent",

@@ -303,10 +303,25 @@
     "editDescription": "Actualizar configuración de cola.",
     "validation": {
       "nameRequired": "El nombre es obligatorio",
-      "wrapUpSecondsRange": "Ingresa un número entero de 0 a 600"
+      "wrapUpSecondsRange": "Ingresa un número entero de 0 a 600",
+      "csatSamplingRateRange": "Ingresa un número entero de 0 a 100"
     },
     "namePlaceholder": "Soporte",
-    "autoAnswerDefault": "Auto-respuesta por defecto"
+    "autoAnswerDefault": "Auto-respuesta por defecto",
+    "csat": {
+      "tab": "Satisfacción del cliente",
+      "enabled": "Pedir a los clientes que califiquen las conversaciones",
+      "preferredChannel": "Canal preferido de la encuesta",
+      "preferredChannelOptions": {
+        "auto": "Automático",
+        "voice": "Voz",
+        "webchat": "Chat web",
+        "email": "Correo electrónico",
+        "sms": "SMS"
+      },
+      "preferredChannelHelp": "Correo electrónico y SMS envían la encuesta a la dirección del contacto en ese canal. Voz y Chat web se aplican solo a las conversaciones de ese canal. En otro caso, o si el contacto no tiene dirección allí, la encuesta usa el canal de la propia conversación.",
+      "samplingRate": "Porcentaje de conversaciones encuestadas (%)"
+    }
   },
   "queue-members": {
     "add": "Agregar agente",
