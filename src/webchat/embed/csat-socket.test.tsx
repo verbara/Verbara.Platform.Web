@@ -17,6 +17,7 @@ import { ChatWidget, type CsatEmbedContext, type InitConfigPayload } from './cha
 import { App } from './app';
 import frames from './transport/__fixtures__/ws-frames.json';
 import { saveStoredSession } from './transport/session-store';
+import { createOfflineQueue } from './transport/offline-queue';
 
 /**
  * The CSAT panel over the visitor socket (csat-reaches-the-customer, Web child, task 2.1 regression). The panel
@@ -138,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('ChatWidget — CSAT panel over the socket (regression, task 2.1)', () => {
@@ -341,44 +343,42 @@ describe('ChatWidget — Widget shows the panel only for a complete CSAT context
   });
 });
 
-describe('App — the bridge open and close messages (task 2.2; spec audit round 2, F1 and missed P3)', () => {
-  const HOST = 'https://shop.example.com';
+const HOST = 'https://shop.example.com';
 
-  function post(type: string, payload?: unknown) {
-    act(() => {
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          origin: HOST,
-          data: { source: 'verbara-webchat-host', type, payload },
-        }),
-      );
-    });
-  }
-
-  async function renderAppOnline(): Promise<FakeWebSocket> {
-    window.history.replaceState(null, '', `/?tenantId=t1&hostOrigin=${encodeURIComponent(HOST)}`);
-    vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
-    const instance = await createWebchatI18n();
-    render(
-      <I18nextProvider i18n={instance}>
-        <App />
-      </I18nextProvider>,
+/** Sends a bridge message from the host page to the widget frame. */
+function post(type: string, payload?: unknown) {
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: HOST,
+        data: { source: 'verbara-webchat-host', type, payload },
+      }),
     );
-    post('init-config', CONFIG);
-    await waitFor(() => expect(FakeWebSocket.last).not.toBeNull());
-    const ws = FakeWebSocket.last!;
-    act(() => {
-      ws.readyState = 1;
-      ws.onopen?.(new Event('open'));
-      ws.onmessage?.(new MessageEvent('message', { data: frames.csat.connected }));
-    });
-    return ws;
-  }
-
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
   });
+}
 
+/** Renders the widget frame (`App`), sends it `init-config` and brings its socket online with `connected`. */
+async function renderAppOnline(config: InitConfigPayload = CONFIG): Promise<FakeWebSocket> {
+  window.history.replaceState(null, '', `/?tenantId=t1&hostOrigin=${encodeURIComponent(HOST)}`);
+  vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {});
+  const instance = await createWebchatI18n();
+  render(
+    <I18nextProvider i18n={instance}>
+      <App />
+    </I18nextProvider>,
+  );
+  post('init-config', config);
+  await waitFor(() => expect(FakeWebSocket.last).not.toBeNull());
+  const ws = FakeWebSocket.last!;
+  act(() => {
+    ws.readyState = 1;
+    ws.onopen?.(new Event('open'));
+    ws.onmessage?.(new MessageEvent('message', { data: frames.csat.connected }));
+  });
+  return ws;
+}
+
+describe('App — the bridge open and close messages (task 2.2; spec audit round 2, F1 and missed P3)', () => {
   it('App_ShouldSendOneRequestPerOpen_WhenTheHostPageOpensTheWidget', async () => {
     const ws = await renderAppOnline();
     ws.sent = [];
@@ -419,5 +419,173 @@ describe('App — the bridge open and close messages (task 2.2; spec audit round
     expect(screen.getByTestId('webchat-csat-comment')).toHaveValue('half typed');
     expect(captureCalls()).toHaveLength(0);
     expect(JSON.stringify({ ...localStorage })).toBe(storedBefore);
+  });
+});
+
+/** Brings a socket the widget opened online and sends it a server frame (`connected` by default). */
+function goOnline(ws: FakeWebSocket, connected: string = frames.csat.connected) {
+  act(() => {
+    ws.readyState = 1;
+    ws.onopen?.(new Event('open'));
+    ws.onmessage?.(new MessageEvent('message', { data: connected }));
+  });
+}
+
+function typeAndSend(text: string) {
+  fireEvent.change(composer()!, { target: { value: text } });
+  fireEvent.keyDown(composer()!, { key: 'Enter' });
+}
+
+/** Rates 5 stars, submits, waits for the thank-you and returns the one capture body. */
+async function submitFiveStars(): Promise<Record<string, unknown>> {
+  fireEvent.click(screen.getByTestId('webchat-csat-star-5'));
+  fireEvent.click(screen.getByTestId('webchat-csat-submit'));
+  await waitFor(() =>
+    expect(screen.getByTestId('webchat-csat-panel')).toHaveAttribute('data-csat-state', 'done'),
+  );
+  const calls = captureCalls();
+  expect(calls).toHaveLength(1);
+  return JSON.parse(String(calls[0]![1]?.body)) as Record<string, unknown>;
+}
+
+const QUEUED_TEXT = 'still there?';
+const QUEUED_FRAME = JSON.stringify({ type: 'message', text: QUEUED_TEXT });
+
+describe('App — reconnect with a non-empty offline queue (task 2.5; audit round 2, F2)', () => {
+  // "Panel appears on reconnect": conv-8f2a1c4e is closed while the widget is offline; the visitor types meanwhile.
+  it('App_ShouldDrainTheQueueThenRequestAndShowThePanel_WhenTheWidgetReconnects', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const first = await renderAppOnline();
+      expect(first.sent).toEqual([frames.csat.request]);
+
+      // The socket drops; the agent closes conv-8f2a1c4e meanwhile, so no hint reaches this widget.
+      act(() => {
+        first.readyState = 3;
+        first.onclose?.(new CloseEvent('close', { reason: '' }));
+      });
+      typeAndSend(QUEUED_TEXT);
+      expect(first.sent).toEqual([frames.csat.request]);
+      expect(createOfflineQueue('t1', 'v1').size()).toBe(1);
+
+      // ws-client reconnects after its first backoff (1 s) to the same session address.
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      const second = FakeWebSocket.last!;
+      expect(second).not.toBe(first);
+      expect(second.url).toBe(first.url);
+      goOnline(second);
+
+      expect(second.sent).toEqual([QUEUED_FRAME, frames.csat.request]);
+      expect(createOfflineQueue('t1', 'v1').size()).toBe(0);
+
+      // The drained message opened a newer conversation; Platform answers the closed one's context all the same.
+      deliver(second, frames.csat.context);
+      expect(screen.getByTestId('webchat-csat-panel')).toBeInTheDocument();
+      expect(FRAME_CONTEXT.conversationId).toBe('conv-8f2a1c4e');
+
+      const body = await submitFiveStars();
+      expect(body).toMatchObject(FRAME_CONTEXT);
+      expect(body['conversationId']).toBe('conv-8f2a1c4e');
+      expect(createOfflineQueue('t1', 'v1').size()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // "Panel for a closed conversation after a newer one opened": the close happened on another replica, so no hint
+  // arrives; the visitor writes on the open socket, then the host page closes and reopens the widget.
+  it('App_ShouldShowThePanelForTheClosedConversation_WhenTheVisitorWroteAndReopensTheWidget', async () => {
+    const ws = await renderAppOnline();
+    typeAndSend(QUEUED_TEXT);
+    expect(ws.sent).toEqual([frames.csat.request, QUEUED_FRAME]);
+    expect(createOfflineQueue('t1', 'v1').size()).toBe(0);
+    ws.sent = [];
+
+    post('close');
+    post('open');
+
+    expect(ws.sent).toEqual([frames.csat.request]);
+    expect(FakeWebSocket.last).toBe(ws);
+    deliver(ws, frames.csat.context);
+    expect(screen.getByTestId('webchat-csat-panel')).toBeInTheDocument();
+
+    const body = await submitFiveStars();
+    expect(body).toMatchObject(FRAME_CONTEXT);
+    expect(body['conversationId']).toBe('conv-8f2a1c4e');
+    expect(createOfflineQueue('t1', 'v1').size()).toBe(0);
+  });
+});
+
+describe('App — a Platform that never answers the request (task 2.6; spec audit round 1, F4)', () => {
+  // The fake server of a Platform before v2.43.0: it answers `connected` and agent `message` frames as today and
+  // ignores `csat_context_request`: nothing back, socket kept open (card WEB-CSAT-01 measured the same on v2.41.3).
+  it('App_ShouldShowNoPanelAndKeepTheSocketUsable_WhenThePlatformIgnoresTheRequest', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const ws = await renderAppOnline();
+      expect(ws.sent).toEqual([frames.csat.request]);
+
+      post('close');
+      post('open');
+      expect(ws.sent).toEqual([frames.csat.request, frames.csat.request]);
+
+      expect(screen.queryByTestId('webchat-csat-panel')).toBeNull();
+      expect(composer()).toBeInTheDocument();
+
+      typeAndSend(QUEUED_TEXT);
+      expect(ws.sent).toEqual([frames.csat.request, frames.csat.request, QUEUED_FRAME]);
+      expect(FakeWebSocket.last).toBe(ws);
+      expect(createOfflineQueue('t1', 'v1').size()).toBe(0);
+
+      deliver(ws, frames.server.agentTextReply);
+      expect(screen.getByText('agent reply wcl71c00d.c2.1.1.')).toBeInTheDocument();
+
+      // No timer or retry asks again without a trigger.
+      act(() => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(requestsSent(ws)).toBe(2);
+      expect(FakeWebSocket.last).toBe(ws);
+      expect(screen.queryByTestId('webchat-csat-panel')).toBeNull();
+      expect(composer()).toBeInTheDocument();
+      expect(captureCalls()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('App_ShouldRequestOnResumeAndShowNoPanel_WhenThePlatformIgnoresTheRequest', async () => {
+    const now = Date.now();
+    saveStoredSession('t1', {
+      sessionId: 'old',
+      wsUrl: 'wss://x/ws/webchat/old',
+      visitorId: 'v1',
+      createdAt: now,
+      lastActiveAt: now,
+    });
+
+    const ws = await renderAppOnline();
+
+    expect(ws.url).toBe('wss://x/ws/webchat/old');
+    expect(fetchCalls()).toHaveLength(0);
+    expect(ws.sent).toEqual([frames.csat.request]);
+    expect(screen.queryByTestId('webchat-csat-panel')).toBeNull();
+    expect(composer()).toBeInTheDocument();
+    typeAndSend(QUEUED_TEXT);
+    expect(ws.sent).toEqual([frames.csat.request, QUEUED_FRAME]);
+  });
+
+  it('App_ShouldShowTheHostSuppliedPanel_WhenThePlatformIgnoresTheRequest', async () => {
+    const hostCsat: CsatEmbedContext = { ...FRAME_CONTEXT, conversationId: 'conv-host' };
+    const ws = await renderAppOnline({ ...CONFIG, csat: hostCsat });
+
+    expect(ws.sent).toEqual([frames.csat.request]);
+    expect(screen.getByTestId('webchat-csat-panel')).toBeInTheDocument();
+
+    const body = await submitFiveStars();
+    expect(body).toMatchObject(hostCsat);
+    expect(body['conversationId']).toBe('conv-host');
   });
 });
