@@ -9,7 +9,23 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Queue form "Customer satisfaction" tab (csat-reaches-the-customer).** An admin turns CSAT on for a queue, picks a
+  preferred survey channel (automatic, voice, web chat, email or SMS) and the share of conversations surveyed (a
+  whole number from 0 to 100), in the same save as the rest of the queue. A help text under the channel says where
+  the survey goes: email and SMS go to the contact's address on that channel, voice and web chat apply only to
+  conversations on that channel, and otherwise the survey uses the conversation's own channel. The form offers no
+  template choice and keeps a stored template id unchanged. A queue with no stored settings reads as off, automatic,
+  100 %, and saving it without touching the tab leaves it with none. **Requires Platform ≥ v2.43.0** for this tab: an
+  older Platform has no `csat` member on its queue requests, so it answers the save with success and stores nothing.
+
 ### Changed
+
+- **The generated API types follow Platform v2.43.0 (csat-reaches-the-customer).** `src/core/api/generated/openapi.d.ts`
+  is regenerated: the queue bodies (`CreateQueueRequest`, `UpdateQueueRequest`, `QueueDto`) carry the optional `csat`
+  member of `QueueCsatConfigDto`, and the path `/api/v{version}/csat/responses/voice` is gone, because Platform retired
+  the voice capture route. Nothing in the console called it.
 
 - **Dependabot no longer auto-merges `@microsoft/signalr` or `sip.js`.** They are the packages that talk to the
   server in production: the real-time channel and the softphone. A patch or minor update of either, alone or inside a
@@ -53,6 +69,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now says every version is a signed, tagged cut from `main`.
 
 ### Fixed
+
+- **The webchat rating panel appears when the conversation ends (csat-reaches-the-customer).** The panel showed only
+  when the host page passed a `csat` context at init, so it appeared at the start of a conversation or not at all.
+  Now the widget asks Platform over its own socket, on Platform's hint that the agent closed the conversation, on
+  every reconnect and when the widget is opened, and shows the panel in place of the composer for a sampled
+  conversation closed by an agent or an admin. A conversation the visitor rated or dismissed is not offered again,
+  after a reload either (the last 20 per visitor are kept, by id only, and `destroy()` clears them); a tab without
+  a customer of its own keeps that list in memory only. The capture token is held in memory and sent only in the
+  rating. A context supplied by the host page still works as before. Known limit: a visitor whose socket is on
+  another Platform replica than the one that closed the conversation sees the panel only at the next reconnect or
+  open of the widget, until `webchat-cross-replica-delivery` lands. Against a Platform before v2.43.0 the widget's
+  request goes unanswered, no panel shows and the chat works as today (measured, card `WEB-CSAT-01`).
 
 - **The API route check no longer depends on how the generated types are formatted (route-check-reads-paths-not-indentation).**
   `scripts/check-api-routes.py` read the routes of `src/core/api/generated/openapi.d.ts` at one fixed indentation,
