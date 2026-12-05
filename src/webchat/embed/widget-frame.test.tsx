@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-virtual', () => ({
   }),
 }));
 
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18next, { type i18n } from 'i18next';
 import enWebchat from '../../../public/locales/en-US/webchat.json';
@@ -178,6 +178,29 @@ describe('WidgetFrame — every widget state shows the line', () => {
     await renderApp();
     postInitConfig({ visitor: VISITOR, csat: CSAT });
     expect(screen.getByTestId('webchat-csat-panel')).toBeInTheDocument();
+    expect(poweredBy()).toHaveTextContent('Powered by Verbara');
+  });
+
+  // csat-reaches-the-customer task 2.2: the host-supplied path still captures and keeps its thank-you.
+  it('App_ShouldShowTheThankYou_WhenAHostSuppliedSurveyIsSubmitted', async () => {
+    const capture = vi.fn(async () => new Response(null, { status: 202 }));
+    const session = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) =>
+      String(input).includes('/csat/responses/webchat')
+        ? capture()
+        : session(input as string, init),
+    ) as never;
+    await renderApp();
+    postInitConfig({ visitor: VISITOR, csat: CSAT });
+
+    fireEvent.click(screen.getByTestId('webchat-csat-star-5'));
+    fireEvent.click(screen.getByTestId('webchat-csat-submit'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('webchat-csat-panel')).toHaveAttribute('data-csat-state', 'done'),
+    );
+    expect(screen.getByTestId('webchat-csat-thankyou')).toBeVisible();
+    expect(capture).toHaveBeenCalledTimes(1);
     expect(poweredBy()).toHaveTextContent('Powered by Verbara');
   });
 

@@ -20,7 +20,14 @@ import {
   touchStoredSession,
   type StoredSession,
 } from './transport/session-store';
-import { messageFrame, readAgentMessage, type ServerFrame } from './transport/ws-protocol';
+import {
+  csatContextRequestFrame,
+  messageFrame,
+  readAgentMessage,
+  readCsatContext,
+  readCsatRequested,
+  type ServerFrame,
+} from './transport/ws-protocol';
 import { createOfflineQueue, settleVisitorQueues } from './transport/offline-queue';
 import { loadCachedMessages, saveCachedMessages } from './message-cache';
 import { playNotificationSound, loadSoundPreference, setSoundEnabled } from './notifications';
@@ -69,6 +76,11 @@ interface Props {
   /** The site's current token. A change is used by the next session create and leaves the live session alone. */
   readonly identityToken?: string | null;
   readonly onUnreadChange: (n: number) => void;
+  /**
+   * Counts the host page's bridge `open` messages (see `App`). Each change while the socket is online asks Platform
+   * for the CSAT context of a closed conversation (design W-request, trigger 3).
+   */
+  readonly openCount?: number;
 }
 
 /** The close reason Platform gives a socket whose session it no longer knows (WebChatEndpoints.HandleWebSocket). */
@@ -82,7 +94,7 @@ function createRetryDelayMs(failures: number, err: unknown): number {
   return Math.min(Math.max(backoff, hinted), 60_000);
 }
 
-export function ChatWidget({ config, identityToken, onUnreadChange }: Props) {
+export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 0 }: Props) {
   const { t } = useTranslation('webchat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<Status>('connecting');
@@ -121,7 +133,20 @@ export function ChatWidget({ config, identityToken, onUnreadChange }: Props) {
     onUnreadChangeRef.current = onUnreadChange;
   }, [onUnreadChange]);
   const [soundOn, setSoundOn] = useState(() => loadSoundPreference());
-  const [csatDismissed, setCsatDismissed] = useState(false);
+  // The one context the rating panel is shown for (design W-panel): seeded from the host-supplied `config.csat`,
+  // replaced by a complete `csat_context` frame while no panel is shown, back to null only through the panel's
+  // `onDismiss`. The render condition is `csatContext !== null`.
+  const [csatContext, setCsatContext] = useState<CsatEmbedContext | null>(config.csat ?? null);
+  const csatContextRef = useRef(csatContext);
+  useEffect(() => {
+    csatContextRef.current = csatContext;
+  }, [csatContext]);
+  // A new host-supplied context is offered when no panel is shown, as a frame's would be.
+  const [seededCsat, setSeededCsat] = useState(config.csat);
+  if (seededCsat !== config.csat) {
+    setSeededCsat(config.csat);
+    if (config.csat && csatContext === null) setCsatContext(config.csat);
+  }
   // The API and the socket stay on this frame's own origin, whatever the host page passes (#426).
   const apiBase = embedApiBase(config.apiBase, location.origin);
 
@@ -202,8 +227,25 @@ export function ChatWidget({ config, identityToken, onUnreadChange }: Props) {
             for (const m of queue.drain()) {
               client.send(messageFrame(m.text));
             }
+            // After the drain (design W-request, trigger 2): a resumed session reaches Platform this way too.
+            client.send(csatContextRequestFrame());
             if (openCount > 1) {
               breadcrumb('reconnected');
+            }
+            return;
+          }
+          if (readCsatRequested(frame)) {
+            // The hint carries no token and shows nothing: it only says the context can be asked for (trigger 1).
+            client.send(csatContextRequestFrame());
+            return;
+          }
+          const answer = readCsatContext(frame);
+          if (answer) {
+            // A null or incomplete context shows nothing, and a shown panel is never replaced or hidden by a frame.
+            const offered = answer.context;
+            if (offered && csatContextRef.current === null) {
+              csatContextRef.current = offered;
+              setCsatContext(offered);
             }
             return;
           }
@@ -351,6 +393,15 @@ export function ChatWidget({ config, identityToken, onUnreadChange }: Props) {
     };
   }, [ensureSession]);
 
+  // Trigger 3 of design W-request: each bridge `open` the host page sends asks once, when the socket is online.
+  const handledOpenRef = useRef(openCount);
+  useEffect(() => {
+    if (handledOpenRef.current === openCount) return;
+    handledOpenRef.current = openCount;
+    const client = clientRef.current;
+    if (client?.isConnected()) client.send(csatContextRequestFrame());
+  }, [openCount]);
+
   const handlePreChatSubmit = useCallback(
     async (values: { name: string; email: string }) => {
       profileRef.current = values;
@@ -407,12 +458,16 @@ export function ChatWidget({ config, identityToken, onUnreadChange }: Props) {
       </header>
       <StatusBanner status={status} />
       <MessageList messages={messages} />
-      {config.csat && !csatDismissed ? (
+      {csatContext !== null ? (
         <div className="border-t">
           <CsatPanel
-            context={config.csat}
+            key={csatContext.conversationId}
+            context={csatContext}
             apiBase={apiBase}
-            onDismiss={() => setCsatDismissed(true)}
+            onDismiss={() => {
+              csatContextRef.current = null;
+              setCsatContext(null);
+            }}
           />
         </div>
       ) : (

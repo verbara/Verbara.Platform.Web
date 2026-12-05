@@ -19,6 +19,8 @@ export function App() {
   const [config, setConfig] = useState<InitConfigPayload | null>(null);
   const [identityToken, setIdentityToken] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
+  // Each bridge `open` bumps it, so ChatWidget asks for the CSAT context once per open (design W-request).
+  const [openCount, setOpenCount] = useState(0);
 
   useEffect(() => {
     // Pinned once: the host page's origin is the only one this frame posts to or listens to (#426).
@@ -41,9 +43,11 @@ export function App() {
     bridge.on('open', () => {
       stopFlash();
       setUnread(0);
+      setOpenCount((n) => n + 1);
       breadcrumb('opened');
     });
 
+    // Hides the frame only: a shown rating panel stays as it is, neither dismissed nor settled.
     bridge.on('close', () => {
       breadcrumb('closed');
     });
@@ -108,7 +112,12 @@ export function App() {
 
   return (
     <WidgetFrame>
-      <ChatWidget config={config} identityToken={identityToken} onUnreadChange={handleUnread} />
+      <ChatWidget
+        config={config}
+        identityToken={identityToken}
+        onUnreadChange={handleUnread}
+        openCount={openCount}
+      />
     </WidgetFrame>
   );
 }
