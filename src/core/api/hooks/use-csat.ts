@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 /**
  * Typed CSAT capture request — the single source of truth for the wire shape of
  * `POST /api/v1/csat/responses/webchat`. Mirrors the golden fixture
- * `tests/fixtures/contracts/csat-response-capture.v1.json` field-for-field
+ * `tests/fixtures/contracts/csat-response-capture.v2.json` field-for-field
  * (verbatim-fixture-citation rule).
  *
  * `responseToken`, `surveyId`, `questionId`, `channel`, `queueName`, and
