@@ -7,6 +7,10 @@ import { parseAttachments, type IncomingAttachment } from './parse-attachments';
  * `text`) and `typing`. Platform → client: `WebChatWsMessage(Type, Data)`, where `Data` is a `MessageEnvelope` of
  * polymorphic `MessageBlock`s discriminated by `$type`. Platform sends `connected` once when the socket is
  * accepted and `message` for every agent reply. Verbatim frames live in `__fixtures__/ws-frames.json`.
+ *
+ * CSAT (host change csat-reaches-the-customer): the client sends `csat_context_request`; Platform sends the hint
+ * `csat_requested` and the answer `csat_context`, whose payload members (`conversationId`, `context`) sit at the top
+ * level of the frame, not under `data`. Their verbatim copies live under the fixture file's `csat` key.
  */
 
 /** A visitor message, as Platform's `WebChatClientMessage` reads it. */
@@ -15,7 +19,15 @@ export interface ClientMessageFrame {
   text: string;
 }
 
-export type ClientFrame = ClientMessageFrame;
+/**
+ * Asks Platform for the CSAT context of the visitor's session (host change csat-reaches-the-customer,
+ * `csat-webchat-frames.v1.json`, member `request`). It carries no member but `type`.
+ */
+export interface CsatContextRequestFrame {
+  type: 'csat_context_request';
+}
+
+export type ClientFrame = ClientMessageFrame | CsatContextRequestFrame;
 
 /** Any frame Platform sends. `data` is untrusted until read by {@link readAgentMessage}. */
 export interface ServerFrame {
@@ -31,6 +43,70 @@ export interface AgentMessage {
 
 export function messageFrame(text: string): ClientMessageFrame {
   return { type: 'message', text };
+}
+
+export function csatContextRequestFrame(): CsatContextRequestFrame {
+  return { type: 'csat_context_request' };
+}
+
+/** The six fields of a CSAT context, as `csat-webchat-context.v1.json` names them. */
+export interface CsatSocketContext {
+  responseToken: string;
+  surveyId: string;
+  questionId: string;
+  channel: string;
+  queueName: string;
+  conversationId: string;
+}
+
+/** The `csat_requested` hint: a conversation of this session was closed. It carries no token. */
+export interface CsatRequested {
+  conversationId: string;
+}
+
+/** The `csat_context` answer: `context` is `null` when there is nothing to rate (not sampled, no secret). */
+export interface CsatContextAnswer {
+  context: CsatSocketContext | null;
+}
+
+const CSAT_CONTEXT_FIELDS = [
+  'responseToken',
+  'surveyId',
+  'questionId',
+  'channel',
+  'queueName',
+  'conversationId',
+] as const satisfies readonly (keyof CsatSocketContext)[];
+
+/**
+ * Reads the `csat_requested` hint. Its `conversationId` is a top-level member (not under `data`). Returns
+ * `undefined` for any other frame and for a hint without a non-empty `conversationId`.
+ */
+export function readCsatRequested(frame: ServerFrame): CsatRequested | undefined {
+  if (frame.type !== 'csat_requested') return undefined;
+  const conversationId = str(frame as unknown as Block, 'conversationId');
+  return conversationId ? { conversationId } : undefined;
+}
+
+/**
+ * Reads the `csat_context` answer. `context` is a top-level member (not under `data`). Returns `{ context: null }`
+ * for an explicit `null`, the six fields alone (nothing else is kept) when every one is a non-empty string, and
+ * `undefined` for any other frame, a missing `context`, or a context missing one of the six.
+ */
+export function readCsatContext(frame: ServerFrame): CsatContextAnswer | undefined {
+  if (frame.type !== 'csat_context') return undefined;
+  if (!('context' in frame)) return undefined;
+  const raw = (frame as { context?: unknown }).context;
+  if (raw === null) return { context: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const block = raw as Block;
+  const context = {} as CsatSocketContext;
+  for (const field of CSAT_CONTEXT_FIELDS) {
+    const value = str(block, field);
+    if (!value) return undefined;
+    context[field] = value;
+  }
+  return { context };
 }
 
 /** True when `value` is a JSON object with a string `type`, i.e. something that can be a {@link ServerFrame}. */

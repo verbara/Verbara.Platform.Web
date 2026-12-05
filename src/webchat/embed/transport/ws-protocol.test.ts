@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { messageFrame, readAgentMessage, type ServerFrame } from './ws-protocol';
+import {
+  csatContextRequestFrame,
+  isServerFrame,
+  messageFrame,
+  readAgentMessage,
+  readCsatContext,
+  readCsatRequested,
+  type ServerFrame,
+} from './ws-protocol';
 import frames from './__fixtures__/ws-frames.json';
 
 function frame(blocks: unknown[]): ServerFrame {
@@ -113,6 +121,120 @@ describe('ws-protocol', () => {
       expect(readAgentMessage({ type: 'message', data: null })).toBeNull();
       expect(readAgentMessage({ type: 'message', data: { blocks: 'x' } })).toBeNull();
       expect(readAgentMessage({ type: 'message', data: 'x' })).toBeNull();
+    });
+  });
+
+  describe('csat frames (host fixtures, csat key)', () => {
+    function parsed(raw: string): ServerFrame {
+      const value: unknown = JSON.parse(raw);
+      if (!isServerFrame(value)) throw new Error(`not a server frame: ${raw}`);
+      return value;
+    }
+
+    const contextFrame = () => parsed(frames.csat.context);
+    const fixtureContext = () =>
+      (JSON.parse(frames.csat.context) as { context: Record<string, string> }).context;
+
+    function withContext(context: unknown): ServerFrame {
+      return { type: 'csat_context', context } as ServerFrame;
+    }
+
+    it('CsatContextRequestFrame_ShouldMatchTheFixtureRequest_WhenSerialized', () => {
+      expect(JSON.stringify(csatContextRequestFrame())).toBe(frames.csat.request);
+    });
+
+    it('ReadCsatRequested_ShouldReturnTheConversationId_WhenFrameIsTheFixtureHint', () => {
+      expect(readCsatRequested(parsed(frames.csat.hint))).toEqual({
+        conversationId: 'conv-8f2a1c4e',
+      });
+    });
+
+    it('ReadCsatRequested_ShouldCarryNoToken_WhenFrameIsTheFixtureHint', () => {
+      const hint = parsed(frames.csat.hint);
+      const read = readCsatRequested(hint);
+      expect(Object.keys(read ?? {})).toEqual(['conversationId']);
+      expect(readCsatContext(hint)).toBeUndefined();
+      expect(JSON.stringify(read)).not.toContain(fixtureContext()['responseToken']!);
+    });
+
+    it('ReadCsatRequested_ShouldReturnUndefined_WhenConversationIdIsMissingOrEmpty', () => {
+      expect(readCsatRequested({ type: 'csat_requested' })).toBeUndefined();
+      expect(
+        readCsatRequested({ type: 'csat_requested', conversationId: '' } as ServerFrame),
+      ).toBeUndefined();
+      expect(
+        readCsatRequested({ type: 'csat_requested', conversationId: 7 } as ServerFrame),
+      ).toBeUndefined();
+    });
+
+    it('ReadCsatRequested_ShouldNotReadTheIdUnderData_WhenPlacedThere', () => {
+      expect(
+        readCsatRequested({ type: 'csat_requested', data: { conversationId: 'conv-8f2a1c4e' } }),
+      ).toBeUndefined();
+    });
+
+    it('ReadCsatContext_ShouldReturnTheSixFields_WhenFrameIsTheFixtureContext', () => {
+      expect(readCsatContext(contextFrame())).toEqual({ context: fixtureContext() });
+      expect(readCsatContext(contextFrame())?.context?.conversationId).toBe('conv-8f2a1c4e');
+    });
+
+    it('ReadCsatContext_ShouldReturnANullContext_WhenFrameIsTheFixtureNone', () => {
+      expect(readCsatContext(parsed(frames.csat.contextNone))).toEqual({ context: null });
+    });
+
+    it('ReadCsatContext_ShouldReturnUndefined_WhenTheContextHasNoResponseToken', () => {
+      const { responseToken: _dropped, ...rest } = fixtureContext();
+      expect(_dropped).toBeDefined();
+      expect(readCsatContext(withContext(rest))).toBeUndefined();
+    });
+
+    it.each(['responseToken', 'surveyId', 'questionId', 'channel', 'queueName', 'conversationId'])(
+      'ReadCsatContext_ShouldReturnUndefined_WhenField %s IsMissingEmptyOrNotAString',
+      (field) => {
+        const missing = { ...fixtureContext() };
+        delete missing[field];
+        expect(readCsatContext(withContext(missing))).toBeUndefined();
+        expect(readCsatContext(withContext({ ...fixtureContext(), [field]: '' }))).toBeUndefined();
+        expect(readCsatContext(withContext({ ...fixtureContext(), [field]: 1 }))).toBeUndefined();
+      },
+    );
+
+    it('ReadCsatContext_ShouldKeepOnlyTheSixFields_WhenTheContextCarriesMore', () => {
+      const read = readCsatContext(withContext({ ...fixtureContext(), extra: 'x' }));
+      expect(read).toEqual({ context: fixtureContext() });
+    });
+
+    it('ReadCsatContext_ShouldReturnUndefined_WhenContextIsMissingOrNotAnObject', () => {
+      expect(readCsatContext({ type: 'csat_context' })).toBeUndefined();
+      expect(readCsatContext(withContext(undefined))).toBeUndefined();
+      expect(readCsatContext(withContext('x'))).toBeUndefined();
+      expect(readCsatContext(withContext([]))).toBeUndefined();
+      expect(readCsatContext({ type: 'csat_context', data: { context: fixtureContext() } })).toBe(
+        undefined,
+      );
+    });
+
+    it('ReadCsatContext_ShouldReturnUndefined_WhenTypeIsNotCsatContext', () => {
+      const ctx = JSON.parse(frames.csat.context) as Record<string, unknown>;
+      expect(readCsatContext({ ...ctx, type: 'message' } as ServerFrame)).toBeUndefined();
+    });
+
+    it.each([
+      ['fixture', frames.csat.connected],
+      ['with a null data member', '{"type":"connected","data":null}'],
+      ['with an object data member', '{"type":"connected","data":{}}'],
+    ])('Connected_ShouldBeAServerFrameReadAsNeitherCsatFrame_When %s', (_name, raw) => {
+      const frame = parsed(raw);
+      expect(frame.type).toBe('connected');
+      expect(readCsatRequested(frame)).toBeUndefined();
+      expect(readCsatContext(frame)).toBeUndefined();
+      expect(readAgentMessage(frame)).toBeNull();
+    });
+
+    it('ReadAgentMessage_ShouldReturnNull_WhenFrameIsACsatFrame', () => {
+      expect(readAgentMessage(parsed(frames.csat.hint))).toBeNull();
+      expect(readAgentMessage(contextFrame())).toBeNull();
+      expect(readAgentMessage(parsed(frames.csat.contextNone))).toBeNull();
     });
   });
 });
