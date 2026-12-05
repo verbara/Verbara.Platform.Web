@@ -89,3 +89,32 @@ describe('forgetVisitorData, for one visitor', () => {
     expect(readForgetVisitor({ tenantId: 't1' })).toEqual({ tenantId: 't1' });
   });
 });
+
+// csat-reaches-the-customer task 2.3 (spec audit missed P2): "Forget, destroy and a customer change clear the settled
+// record". destroy() sends forget-visitor for the tenant, a customer change sends it for the visitor id; both reach
+// forgetVisitorData, which clears the settled record as it clears the cached messages, stored session and queue.
+describe('forgetVisitorData, the CSAT settled record', () => {
+  const SETTLED = 'verbara-webchat-csat-settled:';
+
+  beforeEach(() => {
+    localStorage.setItem(`${SETTLED}t1:v-a`, '["conv-8f2a1c4e"]');
+    localStorage.setItem(`${SETTLED}t1:v-b`, '["conv-b"]');
+    localStorage.setItem(`${SETTLED}t10:v-a`, '["conv-t10"]');
+  });
+
+  it('ForgetVisitorData_ShouldClearEverySettledRecordOfTheTenant_WhenDestroyForgetsTheTenant', () => {
+    forgetVisitorData('t1');
+
+    expect(localStorage.getItem(`${SETTLED}t1:v-a`)).toBeNull();
+    expect(localStorage.getItem(`${SETTLED}t1:v-b`)).toBeNull();
+    expect(localStorage.getItem(`${SETTLED}t10:v-a`)).toBe('["conv-t10"]');
+  });
+
+  it('ForgetVisitorData_ShouldClearOnlyThatVisitorsSettledRecord_WhenTheCustomerChanges', () => {
+    forgetVisitorData('t1', 'v-a');
+
+    expect(localStorage.getItem(`${SETTLED}t1:v-a`)).toBeNull();
+    expect(localStorage.getItem(`${SETTLED}t1:v-b`)).toBe('["conv-b"]');
+    expect(localStorage.getItem(`${SETTLED}t10:v-a`)).toBe('["conv-t10"]');
+  });
+});

@@ -12,8 +12,10 @@ export interface CsatPanelProps {
   readonly context: CsatEmbedContext;
   /** API base the embed posts to (defaults handled by the caller). */
   readonly apiBase: string;
-  /** Called when the visitor dismisses the panel (or after a successful submit). */
+  /** Called when the visitor dismisses the panel, or closes the thank-you after a successful submit. */
   readonly onDismiss: () => void;
+  /** Called once the capture succeeds, before the thank-you shows; the panel stays mounted (design W-settled). */
+  readonly onSubmitted?: () => void;
 }
 
 const STARS = [1, 2, 3, 4, 5] as const;
@@ -30,7 +32,7 @@ type PanelState = 'idle' | 'submitting' | 'done' | 'error';
  * server-issued {@link CsatEmbedContext}. All copy resolves through the
  * `webchat.csat.*` i18n keys.
  */
-export function CsatPanel({ context, apiBase, onDismiss }: CsatPanelProps) {
+export function CsatPanel({ context, apiBase, onDismiss, onSubmitted }: CsatPanelProps) {
   const { t } = useTranslation('webchat');
   const [rating, setRating] = useState<number>(0);
   const [comment, setComment] = useState('');
@@ -55,10 +57,12 @@ export function CsatPanel({ context, apiBase, onDismiss }: CsatPanelProps) {
           capturedAt: new Date().toISOString(),
         },
       });
-      setState('done');
     } catch {
       setState('error');
+      return;
     }
+    setState('done');
+    onSubmitted?.();
   }
 
   if (state === 'done') {

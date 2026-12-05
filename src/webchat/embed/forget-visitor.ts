@@ -1,4 +1,5 @@
 import { clearCachedMessages, clearVisitorMessages } from './message-cache';
+import { clearTenantSettled, clearVisitorSettled } from './csat-settled';
 import { clearStoredSession, clearVisitorSession } from './transport/session-store';
 import { clearTenantQueues, clearVisitorQueue } from './transport/offline-queue';
 import {
@@ -21,8 +22,8 @@ export function readForgetVisitor(payload: unknown): ForgetVisitorPayload | null
 }
 
 /**
- * Clears the conversation the widget kept in this frame's storage for the tenant: the cached messages and the
- * messages waiting to be sent of every visitor, and the stored session. The host page's `destroy()` asks for it.
+ * Clears the conversation the widget kept in this frame's storage for the tenant: the cached messages, the
+ * messages waiting to be sent and the CSAT settled record of every visitor, and the stored session. The host page's `destroy()` asks for it.
  *
  * With `visitorId`, only what that visitor owns: a tab that ends its own widget asks for this, because another tab may
  * already run the next visitor on this same storage.
@@ -32,9 +33,11 @@ export function forgetVisitorData(tenantId: string, visitorId?: string): void {
     clearVisitorMessages(tenantId, visitorId);
     clearVisitorSession(tenantId, visitorId);
     clearVisitorQueue(tenantId, visitorId);
+    clearVisitorSettled(tenantId, visitorId);
     return;
   }
   clearCachedMessages(tenantId);
   clearStoredSession(tenantId);
   clearTenantQueues(tenantId);
+  clearTenantSettled(tenantId);
 }

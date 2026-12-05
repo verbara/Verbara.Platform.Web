@@ -30,6 +30,7 @@ import {
 } from './transport/ws-protocol';
 import { createOfflineQueue, settleVisitorQueues } from './transport/offline-queue';
 import { loadCachedMessages, saveCachedMessages } from './message-cache';
+import { loadSettled, saveSettled, withSettled } from './csat-settled';
 import { playNotificationSound, loadSoundPreference, setSoundEnabled } from './notifications';
 import { breadcrumb } from './sentry-breadcrumbs';
 import { embedApiBase, embedWsUrl, postToHost } from './origins';
@@ -83,6 +84,21 @@ interface Props {
   readonly openCount?: number;
 }
 
+/**
+ * The settled record of design W-settled: the conversations whose panel this visitor submitted or dismissed. A guest
+ * keeps it in `memory` only, as its chat; any other visitor in this frame's storage, under tenant and visitor id.
+ */
+function isSettled(config: InitConfigPayload, memory: readonly string[], conversationId: string) {
+  return config.guest
+    ? memory.includes(conversationId)
+    : loadSettled(config.tenantId, config.visitorId).includes(conversationId);
+}
+
+/** The context the host page supplied at init, unless its conversation is settled. */
+function offeredHostCsat(config: InitConfigPayload, memory: readonly string[]) {
+  return config.csat && !isSettled(config, memory, config.csat.conversationId) ? config.csat : null;
+}
+
 /** The close reason Platform gives a socket whose session it no longer knows (WebChatEndpoints.HandleWebSocket). */
 const SESSION_EXPIRED_REASON = 'Session expired';
 
@@ -133,10 +149,16 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
     onUnreadChangeRef.current = onUnreadChange;
   }, [onUnreadChange]);
   const [soundOn, setSoundOn] = useState(() => loadSoundPreference());
+  // A guest's settled record (design W-settled): React state only, never browser storage. The ref is the copy the
+  // socket's frame handler reads; both change together in settleCsat.
+  const [guestSettled, setGuestSettled] = useState<string[]>([]);
+  const guestSettledRef = useRef(guestSettled);
   // The one context the rating panel is shown for (design W-panel): seeded from the host-supplied `config.csat`,
   // replaced by a complete `csat_context` frame while no panel is shown, back to null only through the panel's
-  // `onDismiss`. The render condition is `csatContext !== null`.
-  const [csatContext, setCsatContext] = useState<CsatEmbedContext | null>(config.csat ?? null);
+  // `onDismiss`. The settled record gates only these offers; the render condition is `csatContext !== null`.
+  const [csatContext, setCsatContext] = useState<CsatEmbedContext | null>(() =>
+    offeredHostCsat(config, []),
+  );
   const csatContextRef = useRef(csatContext);
   useEffect(() => {
     csatContextRef.current = csatContext;
@@ -145,7 +167,10 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
   const [seededCsat, setSeededCsat] = useState(config.csat);
   if (seededCsat !== config.csat) {
     setSeededCsat(config.csat);
-    if (config.csat && csatContext === null) setCsatContext(config.csat);
+    if (csatContext === null) {
+      const offered = offeredHostCsat(config, guestSettled);
+      if (offered) setCsatContext(offered);
+    }
   }
   // The API and the socket stay on this frame's own origin, whatever the host page passes (#426).
   const apiBase = embedApiBase(config.apiBase, location.origin);
@@ -243,7 +268,11 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
           if (answer) {
             // A null or incomplete context shows nothing, and a shown panel is never replaced or hidden by a frame.
             const offered = answer.context;
-            if (offered && csatContextRef.current === null) {
+            if (
+              offered &&
+              csatContextRef.current === null &&
+              !isSettled(config, guestSettledRef.current, offered.conversationId)
+            ) {
               csatContextRef.current = offered;
               setCsatContext(offered);
             }
@@ -434,6 +463,17 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
     [config.tenantId, config.visitorId],
   );
 
+  // Settling writes the record and leaves the panel as it is (design W-settled); a second call writes nothing new.
+  function settleCsat(conversationId: string): void {
+    if (config.guest) {
+      const next = withSettled(guestSettledRef.current, conversationId);
+      guestSettledRef.current = next;
+      setGuestSettled(next);
+    } else {
+      saveSettled(config.tenantId, config.visitorId, conversationId);
+    }
+  }
+
   if (!profile) {
     return <PreChatForm defaultValues={config.visitor} onSubmit={handlePreChatSubmit} />;
   }
@@ -464,7 +504,9 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
             key={csatContext.conversationId}
             context={csatContext}
             apiBase={apiBase}
+            onSubmitted={() => settleCsat(csatContext.conversationId)}
             onDismiss={() => {
+              settleCsat(csatContext.conversationId);
               csatContextRef.current = null;
               setCsatContext(null);
             }}
