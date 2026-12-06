@@ -1,6 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
-import { DEMO_ADMIN } from '../../helpers/credentials';
+import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
+
+/**
+ * The queue's CSAT settings as the host freezes them (`queue-csat-config.v1.json`, change
+ * `csat-reaches-the-customer`), read from the verbatim copy the unit tests use.
+ */
+const QUEUE_CSAT_FIXTURE = JSON.parse(
+  readFileSync(
+    resolve(process.cwd(), 'src/admin/queues/__fixtures__/queue-csat-config.json'),
+    'utf-8',
+  ),
+) as { csat: string };
+const FIXTURE_CSAT = (JSON.parse(QUEUE_CSAT_FIXTURE.csat) as { csat: Record<string, unknown> })
+  .csat;
 
 test.describe('Queues', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -84,5 +99,65 @@ test.describe('Queues', () => {
     await page.getByTestId('sidebar-group-communication').click();
     await page.getByTestId('sidebar-link-queues').click();
     await expect(page).toHaveURL(/\/admin\/queues/);
+  });
+});
+
+test.describe('Queue CSAT settings (requires Platform with csat-reaches-the-customer)', () => {
+  test('the CSAT tab saves the settings, Platform stores them, and the form shows them again', async ({
+    demoAdminPage: page,
+    demoApiContext,
+  }) => {
+    const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
+    const created = (await (
+      await api.createQueue({ name: `E2E CSAT Queue ${Date.now()}` })
+    ).json()) as {
+      id: string;
+      csat?: unknown;
+    };
+    try {
+      expect(created.csat, 'a new queue has no stored CSAT config').toBeNull();
+      const queuePath = `/api/v1/admin/queues/${created.id}`;
+
+      await page.goto(`/admin/queues/${created.id}`);
+      await page.getByTestId('queue-detail-edit').click();
+      await page.getByTestId('queue-form-csat-tab').click();
+      await page.getByTestId('queue-form-csat-enabled').click();
+      await page.getByTestId('queue-form-csat-preferred-channel').click();
+      await page.getByTestId('queue-form-csat-preferred-channel-email').click();
+      await page.getByTestId('queue-form-csat-sampling-rate').fill('30');
+
+      const [saved] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === queuePath,
+        ),
+        page.getByTestId('queue-form-submit').click(),
+      ]);
+      expect(saved.status(), 'the update is accepted').toBe(200);
+      const body = saved.request().postDataJSON() as { csat?: unknown };
+      expect(body.csat, 'the body carries the fixture config').toEqual(FIXTURE_CSAT);
+      expect(((await saved.json()) as { csat?: unknown }).csat).toEqual(FIXTURE_CSAT);
+
+      const stored = await demoApiContext.get(`${API_BASE}${queuePath}`);
+      expect(stored.status()).toBe(200);
+      expect(((await stored.json()) as { csat?: unknown }).csat, 'Platform stored it').toEqual(
+        FIXTURE_CSAT,
+      );
+
+      // A fresh load reads the stored config back into the form.
+      await page.reload();
+      await page.getByTestId('queue-detail-edit').click();
+      await page.getByTestId('queue-form-csat-tab').click();
+      await expect(page.getByTestId('queue-form-csat-enabled')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await expect(page.getByTestId('queue-form-csat-sampling-rate')).toHaveValue('30');
+      await page.getByTestId('queue-form-csat-preferred-channel').click();
+      await expect(page.getByTestId('queue-form-csat-preferred-channel-email')).toHaveAttribute(
+        'data-selected',
+      );
+    } finally {
+      await api.deleteQueue(created.id);
+    }
   });
 });

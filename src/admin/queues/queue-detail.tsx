@@ -177,7 +177,12 @@ export default function QueueDetailPage() {
           Back
         </Button>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditOpen(true)}
+            data-testid="queue-detail-edit"
+          >
             <Pencil className="mr-1.5 h-4 w-4" />
             Edit
           </Button>
