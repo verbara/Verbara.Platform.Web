@@ -11237,52 +11237,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v{version}/csat/responses/voice': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['CsatResponseRequest'];
-        };
-      };
-      responses: {
-        /** @description OK */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CsatResponseDto'];
-          };
-        };
-        /** @description Bad Request */
-        400: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v{version}/csat/responses/email': {
     parameters: {
       query?: never;
@@ -19309,6 +19263,7 @@ export interface components {
       maxWaiting?: null | number;
       requiredSkills?: null | string[];
       autoAnswerDefault?: null | boolean;
+      csat?: null | components['schemas']['QueueCsatConfigDto'];
     };
     CreateRateCardRequest: {
       name: string;
@@ -21058,6 +21013,27 @@ export interface components {
       sentimentLabel: null | string;
       topics: string[];
     };
+    /**
+     * @description Serialized projection of `Verbara.Platform.Queues.CsatConfig` (the per-queue CSAT solicitation config),
+     *     the optional `csat` member of the admin queue create and update bodies and of `QueueDto`
+     *     (csat-reaches-the-customer, design D-settings-api; wire shape frozen by `queue-csat-config.v1.json`). A queue
+     *     whose bool QueueCsatConfigDto.Enabled is `false` is never solicited for CSAT. string? QueueCsatConfigDto.PreferredChannel and
+     *     string? QueueCsatConfigDto.PromptTemplateId are always written, as an explicit `null` when unset: both host serializers omit
+     *     nulls, and the frozen wire object has exactly four members.
+     */
+    QueueCsatConfigDto: {
+      /** @description Whether CSAT is solicited for conversations from this queue. */
+      enabled: boolean;
+      /** @description Preferred capture channel (`voice`/`webchat`/`email`/`sms`); null lets the engine pick. */
+      preferredChannel: null | string;
+      /** @description A `csat_templates` id of the caller's tenant; stored and returned; not read at dispatch in this release. */
+      promptTemplateId: null | string;
+      /**
+       * Format: int32
+       * @description Percentage (0..100) of eligible conversations to solicit.
+       */
+      samplingRatePercent: number;
+    };
     QueueDto: {
       id: string;
       name: string;
@@ -21071,6 +21047,7 @@ export interface components {
       autoAnswerDefault: boolean;
       /** Format: date-time */
       createdAt: string;
+      csat?: null | components['schemas']['QueueCsatConfigDto'];
     };
     /** @description Projected queue-member row exposed by QueueMembersEndpoints. */
     QueueMemberDto: {
@@ -22267,6 +22244,7 @@ export interface components {
       maxWaiting?: null | number;
       requiredSkills?: null | string[];
       autoAnswerDefault?: null | boolean;
+      csat?: null | components['schemas']['QueueCsatConfigDto'];
     };
     UpdateQuotaRequest: {
       /** Format: int32 */
@@ -22555,7 +22533,7 @@ export interface components {
       /** Format: int64 */
       trunkId: null | number;
     };
-    /** @description Blind-transfer request: `Kind` = "queue"|"agent", `Target` = the queue/agent id. */
+    /** @description Blind-transfer request: `Kind` = "queue"|"agent"|"external" (by name, any case), `Target` = the queue/agent id or the external number. */
     VoiceTransferRequest: {
       kind: string;
       target: string;
