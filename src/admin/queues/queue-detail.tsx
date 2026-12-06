@@ -424,7 +424,8 @@ export default function QueueDetailPage() {
         onOpenChange={setEditOpen}
         mode="edit"
         defaultValues={editDefaults}
-        onSubmit={(values) =>
+        csat={queue.csat}
+        onSubmit={(values, csat) =>
           updateQueue.mutate({
             id: queue.id,
             name: values.name,
@@ -453,6 +454,7 @@ export default function QueueDetailPage() {
             },
             requiredSkills: values.requiredSkills.map((s) => s.name),
             autoAnswerDefault: values.autoAnswerDefault,
+            ...(csat ? { csat } : {}),
           })
         }
       />

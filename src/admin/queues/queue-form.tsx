@@ -23,6 +23,14 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/core/ui/tabs';
 import { Separator } from '@/core/ui/separator';
 import { useQueues } from '@/core/api/hooks/use-queues';
 import { WRAP_UP_MAX_SECONDS, isWrapUpSecondsAccepted } from './wrap-up-seconds';
+import {
+  CSAT_PREFERRED_CHANNELS,
+  CSAT_SAMPLING_RATE_MAX,
+  csatFormValuesFromDto,
+  csatToApi,
+  isCsatSamplingRateAccepted,
+  type QueueCsatConfig,
+} from './queue-csat';
 
 // NOTE: The form previously included "Schedule" (per-day hours) and
 // "Disposition codes" tabs and a timezone selector. Those fields were
@@ -50,6 +58,12 @@ const queueSchema = z.object({
   forceWrapUp: z.boolean(),
   // 3B.2b — default auto-answer for calls delivered from this queue (agents inherit unless overridden).
   autoAnswerDefault: z.boolean(),
+  // Customer satisfaction: mapped to and from the `csat` member by ./queue-csat.
+  csatEnabled: z.boolean(),
+  csatPreferredChannel: z.enum(CSAT_PREFERRED_CHANNELS),
+  csatSamplingRatePercent: z
+    .string()
+    .refine(isCsatSamplingRateAccepted, 'admin:queues.validation.csatSamplingRateRange'),
 });
 
 export type QueueFormValues = z.infer<typeof queueSchema>;
@@ -59,10 +73,20 @@ interface QueueFormProps {
   onOpenChange: (open: boolean) => void;
   mode: 'create' | 'edit';
   defaultValues?: Partial<QueueFormValues>;
-  onSubmit?: (values: QueueFormValues) => void;
+  /** The loaded `QueueDto.csat`; `null` or absent (create, no stored config, an older Platform) reads as defaults. */
+  csat?: QueueCsatConfig | null;
+  /** `csat` is the request body's `csat` member, or `undefined` when the body must omit it. */
+  onSubmit?: (values: QueueFormValues, csat: QueueCsatConfig | undefined) => void;
 }
 
-export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }: QueueFormProps) {
+export function QueueForm({
+  open,
+  onOpenChange,
+  mode,
+  defaultValues,
+  csat,
+  onSubmit,
+}: QueueFormProps) {
   const { t } = useTranslation(['admin']);
   const [skillInput, setSkillInput] = useState('');
   const [activeTab, setActiveTab] = useState('general');
@@ -81,6 +105,7 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
     defaultWrapUpSeconds: '30',
     forceWrapUp: false,
     autoAnswerDefault: false,
+    ...csatFormValuesFromDto(csat),
     ...defaultValues,
   };
 
@@ -97,6 +122,7 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
 
   const nameA11y = useFieldA11y(errors.name, 'queue-name', { required: true });
   const wrapUpA11y = useFieldA11y(errors.defaultWrapUpSeconds, 'queue-wrap-up-seconds');
+  const csatRateA11y = useFieldA11y(errors.csatSamplingRatePercent, 'queue-csat-sampling-rate');
 
   const {
     fields: skillFields,
@@ -121,7 +147,7 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
 
   const handleFormSubmit = handleSubmit(
     (values) => {
-      onSubmit?.(values);
+      onSubmit?.(values, csatToApi(values, csat));
       setActiveTab('general');
       onOpenChange(false);
     },
@@ -129,6 +155,7 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
     (invalid) => {
       if (invalid.name) setActiveTab('general');
       else if (invalid.defaultWrapUpSeconds) setActiveTab('wrapup');
+      else if (invalid.csatSamplingRatePercent) setActiveTab('csat');
     },
   );
 
@@ -179,6 +206,9 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
               <TabsTrigger value="sla">{t('admin:queues.sla')}</TabsTrigger>
               <TabsTrigger value="routing">{t('admin:queues.routing')}</TabsTrigger>
               <TabsTrigger value="wrapup">{t('admin:queues.wrap_up')}</TabsTrigger>
+              <TabsTrigger value="csat" data-testid="queue-form-csat-tab">
+                {t('admin:queues.csat.tab')}
+              </TabsTrigger>
             </TabsList>
 
             {/* Tab 1: General */}
@@ -388,6 +418,100 @@ export function QueueForm({ open, onOpenChange, mode, defaultValues, onSubmit }:
                   )}
                 />
                 <Label>{t('admin:queues.autoAnswerDefault', 'Auto-answer by default')}</Label>
+              </div>
+            </TabsContent>
+
+            {/* Tab 5: Customer satisfaction. No prompt template control: the loaded id is sent back unchanged. */}
+            <TabsContent value="csat" className="space-y-4 pt-4">
+              <div className="flex items-center gap-2">
+                <Controller
+                  name="csatEnabled"
+                  control={control}
+                  render={({ field }) => (
+                    <Checkbox
+                      id="queue-csat-enabled"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      data-testid="queue-form-csat-enabled"
+                    />
+                  )}
+                />
+                <Label htmlFor="queue-csat-enabled">{t('admin:queues.csat.enabled')}</Label>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="queue-csat-preferred-channel">
+                  {t('admin:queues.csat.preferredChannel')}
+                </Label>
+                <Controller
+                  name="csatPreferredChannel"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => {
+                        if (value !== null) field.onChange(value);
+                      }}
+                      items={CSAT_PREFERRED_CHANNELS.map((channel) => ({
+                        value: channel,
+                        label: t(`admin:queues.csat.preferredChannelOptions.${channel}`),
+                      }))}
+                    >
+                      <SelectTrigger
+                        id="queue-csat-preferred-channel"
+                        className="w-full"
+                        data-testid="queue-form-csat-preferred-channel"
+                        aria-describedby="queue-csat-preferred-channel-help"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CSAT_PREFERRED_CHANNELS.map((channel) => (
+                          <SelectItem
+                            key={channel}
+                            value={channel}
+                            data-testid={`queue-form-csat-preferred-channel-${channel}`}
+                          >
+                            {t(`admin:queues.csat.preferredChannelOptions.${channel}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <p
+                  id="queue-csat-preferred-channel-help"
+                  data-testid="queue-form-csat-preferred-channel-help"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t('admin:queues.csat.preferredChannelHelp')}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="csatSamplingRatePercent">
+                  {t('admin:queues.csat.samplingRate')}
+                </Label>
+                <Input
+                  id="csatSamplingRatePercent"
+                  data-testid="queue-form-csat-sampling-rate"
+                  type="number"
+                  min={0}
+                  max={CSAT_SAMPLING_RATE_MAX}
+                  step={1}
+                  placeholder="100"
+                  {...csatRateA11y.inputProps}
+                  {...register('csatSamplingRatePercent')}
+                />
+                <FieldError
+                  id={csatRateA11y.errorId}
+                  testId="queue-form-csat-sampling-rate-error"
+                  message={
+                    errors.csatSamplingRatePercent?.message
+                      ? t(errors.csatSamplingRatePercent.message)
+                      : undefined
+                  }
+                />
               </div>
             </TabsContent>
           </Tabs>
