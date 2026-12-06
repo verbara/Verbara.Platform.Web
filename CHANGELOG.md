@@ -80,7 +80,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rating. A context supplied by the host page still works as before. Known limit: a visitor whose socket is on
   another Platform replica than the one that closed the conversation sees the panel only at the next reconnect or
   open of the widget, until `webchat-cross-replica-delivery` lands. Against a Platform before v2.43.0 the widget's
-  request goes unanswered, no panel shows and the chat works as today (measured, card `WEB-CSAT-01`).
+  request goes unanswered, no panel shows and the chat works as today (measured against Platform v2.41.3).
 
 - **The API route check no longer depends on how the generated types are formatted (route-check-reads-paths-not-indentation).**
   `scripts/check-api-routes.py` read the routes of `src/core/api/generated/openapi.d.ts` at one fixed indentation,

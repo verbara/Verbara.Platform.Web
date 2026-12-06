@@ -404,6 +404,13 @@ describe('ChatWidget — Panel is not offered again for a settled conversation (
     expect(capture).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(SETTLED_KEY)).not.toBeNull();
     expect(storedValues().filter((v) => v.includes(FRAME_TOKEN))).toEqual([]);
+    // The capture POST is the only request that carries the token: no socket frame, no other fetch, no rendered text.
+    expect(ws.sent.filter((frame) => frame.includes(FRAME_TOKEN))).toEqual([]);
+    const otherRequests = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.filter(([input]) => !String(input).includes(CAPTURE_PATH));
+    expect(otherRequests.filter((call) => JSON.stringify(call).includes(FRAME_TOKEN))).toEqual([]);
+    expect(document.body.textContent ?? '').not.toContain(FRAME_TOKEN);
   });
 
   it('ChatWidget_ShouldEvictTheOldestId_WhenA21stConversationIsSettled', async () => {

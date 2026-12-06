@@ -233,7 +233,7 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
 
     function connect(session: StoredSession, isNew: boolean): void {
       const queue = createOfflineQueue(tenantId, visitorId);
-      let openCount = 0;
+      let connectedCount = 0;
       // Closes in a row without Platform confirming the socket in between. Platform refuses an unknown session
       // before the upgrade, which the page sees only as a socket that closes unopened.
       let failures = 0;
@@ -245,7 +245,7 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
         onMessage: (frame: ServerFrame) => {
           if (clientRef.current !== client) return;
           if (frame.type === 'connected') {
-            openCount++;
+            connectedCount++;
             failures = 0;
             setStatus('online');
             touchStoredSession(tenantId, session.sessionId);
@@ -254,7 +254,7 @@ export function ChatWidget({ config, identityToken, onUnreadChange, openCount = 
             }
             // After the drain (design W-request, trigger 2): a resumed session reaches Platform this way too.
             client.send(csatContextRequestFrame());
-            if (openCount > 1) {
+            if (connectedCount > 1) {
               breadcrumb('reconnected');
             }
             return;
