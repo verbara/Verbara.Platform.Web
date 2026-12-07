@@ -147,7 +147,7 @@ jobs:
           # branded experience baked in.
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@v4.1.4
         with:
           # Pin v3.0.6 — matches the API workflow and maintainer-side cosign on
           # local builds. Web and the API share a cosign keypair, so the signer
