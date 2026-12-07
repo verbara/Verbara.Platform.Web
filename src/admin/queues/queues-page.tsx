@@ -94,7 +94,7 @@ export default function QueuesPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         mode="create"
-        onSubmit={(values) =>
+        onSubmit={(values, csat) =>
           handleCreate({
             name: values.name,
             isActive: values.isActive,
@@ -122,6 +122,7 @@ export default function QueuesPage() {
             },
             requiredSkills: values.requiredSkills.map((s) => s.name),
             autoAnswerDefault: values.autoAnswerDefault,
+            ...(csat ? { csat } : {}),
           })
         }
       />

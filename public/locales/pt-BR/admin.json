@@ -303,10 +303,25 @@
     "editDescription": "Atualizar configuração da fila.",
     "validation": {
       "nameRequired": "Nome é obrigatório",
-      "wrapUpSecondsRange": "Informe um número inteiro de 0 a 600"
+      "wrapUpSecondsRange": "Informe um número inteiro de 0 a 600",
+      "csatSamplingRateRange": "Informe um número inteiro de 0 a 100"
     },
     "namePlaceholder": "Suporte",
-    "autoAnswerDefault": "Resposta automática por padrão"
+    "autoAnswerDefault": "Resposta automática por padrão",
+    "csat": {
+      "tab": "Satisfação do cliente",
+      "enabled": "Pedir aos clientes que avaliem as conversas",
+      "preferredChannel": "Canal preferido da pesquisa",
+      "preferredChannelOptions": {
+        "auto": "Automático",
+        "voice": "Voz",
+        "webchat": "Chat web",
+        "email": "E-mail",
+        "sms": "SMS"
+      },
+      "preferredChannelHelp": "E-mail e SMS enviam a pesquisa para o endereço do contato nesse canal. Voz e Chat web se aplicam apenas às conversas nesse canal. Caso contrário, ou quando o contato não tem endereço nele, a pesquisa usa o canal da própria conversa.",
+      "samplingRate": "Porcentagem de conversas pesquisadas (%)"
+    }
   },
   "queue-members": {
     "add": "Adicionar agente",

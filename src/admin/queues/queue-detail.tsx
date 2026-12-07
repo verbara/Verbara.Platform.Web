@@ -177,7 +177,12 @@ export default function QueueDetailPage() {
           Back
         </Button>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditOpen(true)}
+            data-testid="queue-detail-edit"
+          >
             <Pencil className="mr-1.5 h-4 w-4" />
             Edit
           </Button>
@@ -424,7 +429,8 @@ export default function QueueDetailPage() {
         onOpenChange={setEditOpen}
         mode="edit"
         defaultValues={editDefaults}
-        onSubmit={(values) =>
+        csat={queue.csat}
+        onSubmit={(values, csat) =>
           updateQueue.mutate({
             id: queue.id,
             name: values.name,
@@ -453,6 +459,7 @@ export default function QueueDetailPage() {
             },
             requiredSkills: values.requiredSkills.map((s) => s.name),
             autoAnswerDefault: values.autoAnswerDefault,
+            ...(csat ? { csat } : {}),
           })
         }
       />

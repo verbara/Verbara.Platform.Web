@@ -345,10 +345,12 @@ describe('Integration — full visitor flow', () => {
 
       sendFromComposer('hola por socket');
 
-      expect(ws.sent).toHaveLength(1);
-      const sent = JSON.parse(ws.sent[0] ?? '{}') as Record<string, unknown>;
+      // The CSAT context request follows every `connected` (csat-reaches-the-customer, design W-request).
+      expect(ws.sent).toHaveLength(2);
+      expect(ws.sent[0]).toBe(frames.csat.request);
+      const sent = JSON.parse(ws.sent[1] ?? '{}') as Record<string, unknown>;
       expect(Object.keys(sent).sort()).toEqual(visitorFrameKeys);
-      expect(ws.sent[0]).toBe(frames.client.visitorMessage);
+      expect(ws.sent[1]).toBe(frames.client.visitorMessage);
     });
 
     it('SendsTextFrame_WhenOfflineQueueDrainsOnOpen', async () => {
@@ -358,7 +360,8 @@ describe('Integration — full visitor flow', () => {
 
       open(ws);
 
-      expect(ws.sent).toEqual([frames.client.visitorMessage]);
+      // The queue drains first, then the CSAT context request (design W-request).
+      expect(ws.sent).toEqual([frames.client.visitorMessage, frames.csat.request]);
     });
   });
 });
@@ -447,7 +450,7 @@ describe('Session start and resume (#426)', () => {
     expect(ws.sent).toHaveLength(0);
     open(ws);
 
-    expect(ws.sent).toEqual([frames.client.visitorMessage]);
+    expect(ws.sent).toEqual([frames.client.visitorMessage, frames.csat.request]);
     expect(FakeWebSocket.all).toHaveLength(1);
   });
 
@@ -488,7 +491,10 @@ describe('Session start and resume (#426)', () => {
     await settle();
 
     expect(othersAtCreate).toBeNull();
-    expect(ws.sent).toEqual([JSON.stringify({ type: 'message', text: 'mine' })]);
+    expect(ws.sent).toEqual([
+      JSON.stringify({ type: 'message', text: 'mine' }),
+      frames.csat.request,
+    ]);
     expect(screen.queryByText('from the earlier visitor')).not.toBeInTheDocument();
     expect(localStorage.getItem('verbara-webchat-queue:t1:v0')).toBeNull();
     expect(localStorage.getItem('verbara-webchat-queue:t10:v0')).not.toBeNull();
@@ -509,7 +515,7 @@ describe('Session start and resume (#426)', () => {
     open(ws);
     await settle();
 
-    expect(ws.sent).toEqual([]);
+    expect(ws.sent).toEqual([frames.csat.request]);
     expect(localStorage.getItem('verbara-webchat-queue:t1')).toBeNull();
   });
 
@@ -599,6 +605,7 @@ describe('Session start and resume (#426)', () => {
     expect(ws.sent).toEqual([
       JSON.stringify({ type: 'message', text: 'first' }),
       JSON.stringify({ type: 'message', text: 'second' }),
+      frames.csat.request,
     ]);
   });
 
@@ -767,7 +774,10 @@ describe('Session start and resume (#426)', () => {
     open(fresh);
 
     expect(stale.sent).toEqual([]);
-    expect(fresh.sent).toEqual([JSON.stringify({ type: 'message', text: 'pending' })]);
+    expect(fresh.sent).toEqual([
+      JSON.stringify({ type: 'message', text: 'pending' }),
+      frames.csat.request,
+    ]);
   });
 
   it('CreatesSessionAfterBoundedAttempts_WhenStoredSessionSocketNeverOpens', async () => {

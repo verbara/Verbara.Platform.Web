@@ -11,5 +11,20 @@
   },
   "client": {
     "visitorMessage": "{\"type\":\"message\",\"text\":\"hola por socket\"}"
+  },
+  "csat": {
+    "_source": {
+      "hint": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"hint\" (server -> visitor, carries no token).",
+      "request": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"request\" (visitor -> server).",
+      "connected": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"connected\" (the existing frame, a trigger of \"request\").",
+      "context": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-context.v1.json, the top-level frame without \"_comment\" and \"_examples\".",
+      "contextNone": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-context.v1.json, member \"_examples.none\" (no pending solicitation, or no token secret).",
+      "rule": "Host change csat-reaches-the-customer (Platform). Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the host fixture."
+    },
+    "hint": "{\"type\":\"csat_requested\",\"conversationId\":\"conv-8f2a1c4e\"}",
+    "request": "{\"type\":\"csat_context_request\"}",
+    "connected": "{\"type\":\"connected\"}",
+    "context": "{\"type\":\"csat_context\",\"context\":{\"responseToken\":\"v1.eyJ0aWQiOiJ0ZW4tNDIiLCJzdmkiOiJzcnYtY3NhdC12MSIsInEiOiJzdXBwb3J0LXRpZXIxIiwiY2giOiJ3ZWJjaGF0IiwiY2lkIjoiY29udi04ZjJhMWM0ZSIsImlhdCI6MTc2NDc4MDAwMH0.c2lnbmF0dXJlLXBsYWNlaG9sZGVy\",\"surveyId\":\"srv-csat-v1\",\"questionId\":\"csat-rating-v1\",\"channel\":\"webchat\",\"queueName\":\"support-tier1\",\"conversationId\":\"conv-8f2a1c4e\"}}",
+    "contextNone": "{\"type\":\"csat_context\",\"context\":null}"
   }
 }
