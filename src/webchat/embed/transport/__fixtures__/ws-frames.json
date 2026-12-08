@@ -14,12 +14,12 @@
   },
   "csat": {
     "_source": {
-      "hint": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"hint\" (server -> visitor, carries no token).",
-      "request": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"request\" (visitor -> server).",
-      "connected": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-frames.v1.json, member \"connected\" (the existing frame, a trigger of \"request\").",
-      "context": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-context.v1.json, the top-level frame without \"_comment\" and \"_examples\".",
-      "contextNone": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/csat-webchat-context.v1.json, member \"_examples.none\" (no pending solicitation, or no token secret).",
-      "rule": "Host change csat-reaches-the-customer (Platform). Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the host fixture."
+      "hint": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/csat-webchat-frames.v1.json, member \"hint\" (server -> visitor, carries no token).",
+      "request": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/csat-webchat-frames.v1.json, member \"request\" (visitor -> server).",
+      "connected": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/csat-webchat-frames.v1.json, member \"connected\" (the existing frame, a trigger of \"request\").",
+      "context": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/csat-webchat-context.v1.json, the top-level frame without \"_comment\" and \"_examples\".",
+      "contextNone": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/csat-webchat-context.v1.json, member \"_examples.none\" (no pending solicitation, or no token secret).",
+      "rule": "Platform's contract fixture. Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the Platform fixture."
     },
     "hint": "{\"type\":\"csat_requested\",\"conversationId\":\"conv-8f2a1c4e\"}",
     "request": "{\"type\":\"csat_context_request\"}",
