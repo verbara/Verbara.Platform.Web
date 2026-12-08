@@ -1,9 +1,9 @@
 {
   "_source": {
-    "csat": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/queue-csat-config.v1.json, member \"csat\" (the QueueCsatConfigDto, optional \"csat\" member of CreateQueueRequest, UpdateQueueRequest and QueueDto).",
-    "queueDtoWithoutCsat": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/queue-csat-config.v1.json, member \"_examples.queueDtoWithoutCsat\" (a queue with no stored config).",
-    "rejected": "Verbara.Platform openspec/changes/csat-reaches-the-customer/fixtures/queue-csat-config.v1.json, member \"_examples.rejected\", one string per entry (each answered 400).",
-    "rule": "Host change csat-reaches-the-customer (Platform). Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the host fixture."
+    "csat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"csat\" (the QueueCsatConfigDto, optional \"csat\" member of CreateQueueRequest, UpdateQueueRequest and QueueDto).",
+    "queueDtoWithoutCsat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"_examples.queueDtoWithoutCsat\" (a queue with no stored config).",
+    "rejected": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"_examples.rejected\", one string per entry (each answered 400).",
+    "rule": "Platform's contract fixture. Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the Platform fixture."
   },
   "csat": "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"email\",\"promptTemplateId\":null,\"samplingRatePercent\":30}}",
   "queueDtoWithoutCsat": "{\"csat\":null}",
