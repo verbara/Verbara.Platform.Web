@@ -9,6 +9,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.33.0-web] - 2026-12-07
+
+The console side of Platform v2.43.0's customer satisfaction surveys. The queue form gains a Customer satisfaction
+tab, and the webchat rating panel now appears when an agent closes the conversation instead of only when the host
+page supplied a survey at init. CI type-checks the unit tests and the webchat widget through `tsc -b`, a release tag
+must point at a commit on `main`, the API route check reads the generated types whatever their layout, and
+twenty-four dependency updates. **Requires Platform ≥ v2.43.0** for the queue form tab; the webchat panel works as
+today against an older Platform.
+
 ### Added
 
 - **Queue form "Customer satisfaction" tab (csat-reaches-the-customer).** An admin turns CSAT on for a queue, picks a
@@ -19,19 +28,20 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   template choice and keeps a stored template id unchanged. A queue with no stored settings reads as off, automatic,
   100 %, and saving it without touching the tab leaves it with none. **Requires Platform ≥ v2.43.0** for this tab: an
   older Platform has no `csat` member on its queue requests, so it answers the save with success and stores nothing.
+  (#631)
 
 ### Changed
 
 - **The generated API types follow Platform v2.43.0 (csat-reaches-the-customer).** `src/core/api/generated/openapi.d.ts`
   is regenerated: the queue bodies (`CreateQueueRequest`, `UpdateQueueRequest`, `QueueDto`) carry the optional `csat`
   member of `QueueCsatConfigDto`, and the path `/api/v{version}/csat/responses/voice` is gone, because Platform retired
-  the voice capture route. Nothing in the console called it.
+  the voice capture route. Nothing in the console called it. (#631)
 
 - **Dependabot no longer auto-merges `@microsoft/signalr` or `sip.js`.** They are the packages that talk to the
   server in production: the real-time channel and the softphone. A patch or minor update of either, alone or inside a
   group such as the security group, now gets a comment and waits for a person who measures it against a real
   Platform (verbara-meta ADR-0030). Every other patch and minor update still merges on its own after CI.
-  `scripts/ci/runtime-boundary-held.sh` matches the names exactly, and CI runs its tests.
+  `scripts/ci/runtime-boundary-held.sh` matches the names exactly, and CI runs its tests. (#616)
 
 - **CI type-checks the unit test files.** vitest runs tests without checking their types, and no TypeScript project
   covered them, so a test could call a function with the wrong arguments, or mock a hook in a shape the code no
@@ -47,7 +57,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   widget without checking types, so a type error there reached the bundle unnoticed. `tsconfig.json` now references
   `tsconfig.webchat.json`, so `tsc -b` — run by `npm run build` and CI's `build` job — checks it with the console's
   settings. The two errors it already had (a constructor written with parameter properties, which the
-  `erasableSyntaxOnly` setting forbids) are fixed; the widget bundles build byte for byte as before. (#596)
+  `erasableSyntaxOnly` setting forbids) are fixed; the widget bundles build byte for byte as before. (#596, #601)
 
 - **`tsc -b` type-checks the unit test files.** The 179 type errors of #594 are fixed, so `tsconfig.json` now
   references `tsconfig.test.json` and the `build` job's `tsc -b` checks every test file vitest collects, `tests/**`
@@ -57,7 +67,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   present is read through `src/test/defined.ts` (`defined()`, `nthCall()`), which fails the test with what was
   missing; fixtures gain the members the current types require; and the contact card tests mock an `offline`
   softphone, a state the voice store has, where they had `'unregistered'`, which it does not. The test project emits
-  nothing, so `dist/` is unchanged. (#595, #597)
+  nothing, so `dist/` is unchanged. (#595, #597, #600)
 
 - **A release tag must point at a commit on `main`.** `release.yml` built, pushed and signed an image for a `v*` tag
   on any commit, while CI only checks commits that reach `main` through a PR or the merge queue. A new `tag-on-main`
@@ -66,7 +76,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   clone. Its tests (`scripts/tests/test_check_tag_on_main.sh`) run in CI's `coverage-scripts` job, and so does
   `scripts/tests/test_release_tag_on_main_wiring.py`, which fails if the job stops running the check as a whole step
   or the build job stops needing it. The README's versioning section still described patches shipping untagged; it
-  now says every version is a signed, tagged cut from `main`.
+  now says every version is a signed, tagged cut from `main`. (#599)
 
 ### Fixed
 
@@ -80,7 +90,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rating. A context supplied by the host page still works as before. Known limit: a visitor whose socket is on
   another Platform replica than the one that closed the conversation sees the panel only at the next reconnect or
   open of the widget, until `webchat-cross-replica-delivery` lands. Against a Platform before v2.43.0 the widget's
-  request goes unanswered, no panel shows and the chat works as today (measured against Platform v2.41.3).
+  request goes unanswered, no panel shows and the chat works as today (measured against Platform v2.41.3). (#631)
 
 - **The API route check no longer depends on how the generated types are formatted (route-check-reads-paths-not-indentation).**
   `scripts/check-api-routes.py` read the routes of `src/core/api/generated/openapi.d.ts` at one fixed indentation,
@@ -92,7 +102,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`ws` 7.5.11 → 7.5.14** (via `@microsoft/signalr`), for the upstream advisory GHSA-37g9-w4hg-h9qr (HIGH: memory
   exhaustion through unbounded automatic pong responses, `>=7.0.0 <7.5.14`) that turned CI's `audit` step red on every
-  pull request. Lock file only; `ws` serves SignalR's Node transport, and the browser bundle uses the native WebSocket.
+  pull request. Lock file only; `ws` serves SignalR's Node transport, and the browser bundle uses the native WebSocket. (#617)
+- **npm pins and CI actions swept forward — 23 Dependabot merges since `v3.32.1-web`, recorded here as one movement.**
+  Runtime: `react-router` 8.5.3 (#605), `@tanstack/react-query` 5.108.4 and `@tanstack/react-virtual` 3.14.32 (#606,
+  #620), `i18next-http-backend` 4.1.2 (#609, #624), `lucide-react` 1.78.0 (#612), `recharts` 3.11.3 (#613, #629),
+  `dompurify` 3.5.0 (#614), `tailwind-merge` 3.7.3 (#625). Development: `@types/react` 19.3.3 (#605), `eslint`
+  10.16.0 and `typescript-eslint` 8.74.0 (#608, #623), `@types/node` 24.19.4 (#610), `allure-playwright` 3.15.0
+  (#611), `@sentry/vite-plugin` 11.16.0 (#615), `cross-spawn` 7.1.2 (#618), `@vitejs/plugin-react` 6.3.1 and `vite`
+  8.4.0 (#622), `@playwright/test` 1.65.2 (#626), `shadcn` 4.23.1 (#627), `@axe-core/playwright` 4.14.1 (#628),
+  `prettier` 3.10.2 (#630). CI: `github/codeql-action` 4.39.5 (#607, #621), `sigstore/cosign-installer` 4.1.4 (#621).
 
 ## [3.32.1-web] - 2026-11-25
 
