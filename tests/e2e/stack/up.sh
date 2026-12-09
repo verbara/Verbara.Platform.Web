@@ -4,8 +4,8 @@
 #
 #   PLATFORM_DIR=<Verbara.Platform checkout at PLATFORM_VERSION> PLATFORM_VERSION=v2.44.0 \
 #     bash tests/e2e/stack/up.sh
-#   E2E_FULL_STACK=true E2E_LIVE_VOICE_CALLS=false E2E_PRO_LICENSE=false npm run e2e
-#   (E2E_PRO_LICENSE=true when E2E_LICENSE_FILE was set)
+#   E2E_FULL_STACK=true E2E_LIVE_VOICE_CALLS=false E2E_STACK_LICENSED=false npm run e2e
+#   (E2E_STACK_LICENSED=true when E2E_LICENSE_FILE was set)
 #   docker compose -p "${COMPOSE_PROJECT_NAME:-verbara-e2e}" down -v --remove-orphans
 #
 # The stack is Verbara.Platform's docker/docker-compose.full.yml with docker-compose.e2e.yml on top:
@@ -29,15 +29,15 @@ export COMPOSE_FILE="$PLATFORM_DIR/docker/docker-compose.full.yml:$WEB_DIR/tests
 # A Pro licence, when one is given: the licence-gated specs run instead of skipping.
 if [ -n "${E2E_LICENSE_FILE:-}" ]; then
     COMPOSE_FILE="$COMPOSE_FILE:$WEB_DIR/tests/e2e/stack/docker-compose.license.yml"
-    E2E_PRO_LICENSE=true
+    E2E_STACK_LICENSED=true
 else
-    E2E_PRO_LICENSE=false
+    E2E_STACK_LICENSED=false
 fi
 # The workflow's later steps (the suite, the logs, the teardown) read the same stack.
 if [ -n "${GITHUB_ENV:-}" ]; then
     {
         echo "COMPOSE_FILE=$COMPOSE_FILE"
-        echo "E2E_PRO_LICENSE=$E2E_PRO_LICENSE"
+        echo "E2E_STACK_LICENSED=$E2E_STACK_LICENSED"
         # Nothing in this stack places a voice call: the specs that listen to one skip.
         echo "E2E_LIVE_VOICE_CALLS=false"
     } >> "$GITHUB_ENV"
@@ -178,4 +178,4 @@ done
 # The check the specs depend on first: the demo admin signs in.
 curl -fsS -X POST "$API_BASE/api/v1/auth/login" -H "$CT" \
     -d '{"tenantId":"demo","email":"admin@demo.local","password":"DemoAdmin2026!"}' | grep -q accessToken
-echo "Stack ready: console http://localhost, API $API_BASE, Pro licence: $E2E_PRO_LICENSE"
+echo "Stack ready: console http://localhost, API $API_BASE, Pro licence: $E2E_STACK_LICENSED"

@@ -20,7 +20,12 @@ services:
     # ConnectionStrings__IdentityRedis but not the Api). Without this the Api signs with its own
     # file key, realtime finds none (IDX10500), every hub negotiate answers 401 and the console
     # never goes live. The same pair docker-compose.reference-smb.yml sets.
+    #
+    # And the event backplane (ConnectionStrings__Redis), which full.yml gives realtime only: without
+    # it the Api's events stay in the Api, so realtime never relays a conversation's state change,
+    # nor the end of a suspended account's hub connection. reference-smb.yml sets it on both.
     environment:
+      ConnectionStrings__Redis: redis:6379
       ConnectionStrings__IdentityRedis: redis:6379
       Identity__JwtKeyRotation__UseRotationPool: 'true'
     depends_on:

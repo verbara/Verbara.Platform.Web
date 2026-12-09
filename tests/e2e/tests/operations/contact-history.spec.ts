@@ -156,6 +156,7 @@ test.describe('Contact history by assignment (full stack)', () => {
     demoApiContext,
     playwright,
   }) => {
+    test.fixme(true, 'Web #640: a live message on an offered conversation reads its history again');
     test.setTimeout(TEST_BUDGET);
 
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

@@ -43,6 +43,12 @@ permissions:
 env:
   PLATFORM_VERSION: v2.44.0
 
+# Labeling the same PR `e2e` again replaces the run still going. The label is part of the group:
+# every other label also starts this workflow (its job then skips), and must not cancel the run.
+concurrency:
+  group: e2e-${{ github.ref }}-${{ github.event.label.name || 'dispatch' }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     name: e2e
@@ -77,6 +83,12 @@ jobs:
           sparse-checkout: docker
           persist-credentials: false
 
+      - name: An existing stack needs both of its URLs
+        if: env.OWN_STACK != 'true' && !inputs.base_url
+        run: |
+          echo "::error::backend_url is set but base_url is not: the console would load from http://localhost while the API is elsewhere, and the sign-in cookies would not reach it."
+          exit 1
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -104,7 +116,7 @@ jobs:
             echo "No E2E_PRO_LICENSE secret: the stack runs unlicensed and the licence-gated specs skip."
           fi
 
-      # Also exports COMPOSE_FILE and E2E_PRO_LICENSE to the steps below.
+      # Also exports COMPOSE_FILE and E2E_STACK_LICENSED to the steps below.
       - name: Start and seed the stack
         if: env.OWN_STACK == 'true'
         working-directory: web

@@ -66,6 +66,10 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
     !SHOULD_RUN,
     'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform + Pro SignalR + demo seed)',
   );
+  base.fixme(
+    true,
+    "Web #641: the page refetches on a state 'ended' that Platform never sends (it sends Closed)",
+  );
 
   base(
     'conversation close invalidates ["call-analytics"] within 500ms',

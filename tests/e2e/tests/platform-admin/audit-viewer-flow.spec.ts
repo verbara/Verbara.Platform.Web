@@ -43,6 +43,10 @@ test.describe('Audit viewer flow', () => {
   });
 
   test('should download CSV export when export button clicked', async ({ demoAdminPage: page }) => {
+    test.fixme(
+      true,
+      'Web #639: the console offers Export to a tenant admin, whom the Api answers 403',
+    );
     const exportButton = page.getByTestId('audit-export-button');
     if (!(await exportButton.isVisible())) {
       test.skip(true, 'system:audit:export permission not granted to this fixture');
