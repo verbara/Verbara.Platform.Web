@@ -46,6 +46,13 @@
 #   CFA      the console (/ and a deep console route) and the widget demo page
 #            are framed only by their own origin: CSP frame-ancestors 'self'
 #            and X-Frame-Options SAMEORIGIN.
+#   SR       the service routes stay inside, as on Platform's gateway: every
+#            /api/[version/]internal and /api/[version/]csat/responses/{email,
+#            sms} path, in any letter case, and any raw path with a dot segment
+#            answers 404 from the image itself (no X-Stub-Upstream), sent with
+#            curl --path-as-is; /api/v1/csat/responses/webchat and
+#            /api/v1/queues still reach platform-api, and a non-service path
+#            in upper case (/API/v1/admin/users/x) still gets the console.
 # Every value is generated per run; never a real token. Everything the script
 # creates carries the suffix and is removed on exit. Exit 0 only if every check
 # passes.
@@ -303,6 +310,28 @@ for route in / /admin/users /webchat/demo.html; do
   check "CFA: $route framed only by its own origin (frame-ancestors 'self')" "$(grep -q "frame-ancestors 'self'" <<<"$csp" && echo 0 || echo 1)" "[$csp]"
   check "CFA: $route sends X-Frame-Options SAMEORIGIN" "$([ "$(tr a-z A-Z <<<"$xfo")" = SAMEORIGIN ] && echo 0 || echo 1)" "[$xfo]"
 done
+
+# --- SR ---------------------------------------------------------------------
+sr() { # sr <path>: "<status> <X-Stub-Upstream> <Content-Type>" for a raw GET
+  local h; h=$(curl -s --path-as-is -o /dev/null -D - "http://127.0.0.1:$P$1")
+  echo "$(head -1 <<<"$h" | awk '{print $2}') [$(header x-stub-upstream "$h")] [$(header content-type "$h")]"
+}
+for path in /api/v1/internal/x /api/internal/x /API/v1/internal/x /api/V1/Internal/hub-audit \
+  /api/internal/agent-tenant/x /api/v1.0/csat/responses/email /api/v1/csat/responses/email \
+  /api/v1/csat/responses/sms /api/v1/csat/responses/SMS //api//v1/internal/hub-audit \
+  /api/v1/internal//../hub-audit /api/v1/x/%2e%2e/internal/hub-audit; do
+  r=$(sr "$path")
+  echo "SR $path -> $r"
+  check "SR: $path answers 404 from the image" "$([ "$r" = "404 [] [text/html]" ] && echo 0 || echo 1)" "$r"
+done
+for path in /api/v1/csat/responses/webchat /api/v1/queues; do
+  r=$(sr "$path")
+  echo "SR control $path -> $r"
+  check "SR: $path still reaches platform-api" "$([ "${r%% *}" = 200 ] && grep -q '\[api\]' <<<"$r" && echo 0 || echo 1)" "$r"
+done
+r=$(sr /API/v1/admin/users/x)
+echo "SR control /API/v1/admin/users/x -> $r"
+check "SR: /API/v1/admin/users/x still gets the console" "$([ "${r%% *}" = 200 ] && grep -q '^200 \[\] \[text/html' <<<"$r" && echo 0 || echo 1)" "$r"
 
 # --- gateway path (optional) ------------------------------------------------
 if [ -n "${GATEWAY_CONF:-}" ]; then

@@ -27,6 +27,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the per-queue template field from its queue API (no dispatch path read it). Against an older Platform the stored
   template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives.
 
+### Fixed
+
+- **The console image keeps Platform's service routes inside (console-image-keeps-service-routes-inside).** Platform's
+  `/api/…/internal` routes and its CSAT email and SMS reply routes are called by other Platform services, never by a
+  browser, and Platform's own gateway already answers them 404. The console image now does the same, with the same
+  two rules: those paths, in any letter case and with or without a version segment, answer 404 from the image instead
+  of being passed to the API, and so does any request whose raw path holds a `.` or `..` segment (browsers never send
+  one). The web chat CSAT reply route (`/api/v1/csat/responses/webchat`) and every other `/api/` path reach the API as
+  before. `scripts/web-image/check-nginx.sh` gains an SR block that measures this on the built image.
+
 ## [3.33.0-web] - 2026-12-07
 
 The console side of Platform v2.43.0's customer satisfaction surveys. The queue form gains a Customer satisfaction
