@@ -3,7 +3,7 @@ import fixture from './__fixtures__/queue-csat-config.json';
 
 /**
  * The queue's CSAT settings, copied verbatim as JSON strings from the host change csat-reaches-the-customer
- * (`queue-csat-config.v1.json`; see `_source`). These tests pin the three wire names of the `csat` member of
+ * (`queue-csat-config.v2.json`; see `_source`). These tests pin the three wire names of the `csat` member of
  * CreateQueueRequest, UpdateQueueRequest and QueueDto that the queue form maps to and from.
  */
 

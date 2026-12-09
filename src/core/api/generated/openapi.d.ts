@@ -21016,10 +21016,11 @@ export interface components {
     /**
      * @description Serialized projection of `Verbara.Platform.Queues.CsatConfig` (the per-queue CSAT solicitation config),
      *     the optional `csat` member of the admin queue create and update bodies and of `QueueDto`
-     *     (csat-reaches-the-customer, design D-settings-api; wire shape frozen by `queue-csat-config.v1.json`). A queue
+     *     (csat-reaches-the-customer, design D-settings-api; wire shape frozen by `queue-csat-config.v2.json`). A queue
      *     whose bool QueueCsatConfigDto.Enabled is `false` is never solicited for CSAT. string? QueueCsatConfigDto.PreferredChannel is
      *     always written, as an explicit `null` when unset: both host serializers omit nulls, and the frozen wire object has exactly
-     *     three members.
+     *     three members. queue-csat-drops-template-choice removed `promptTemplateId`; a body that still sends it
+     *     reads as if it were absent (the host's JSON options skip unmapped members).
      */
     QueueCsatConfigDto: {
       /** @description Whether CSAT is solicited for conversations from this queue. */

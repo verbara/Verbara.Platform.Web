@@ -5,7 +5,7 @@ import { ApiHelper } from '../../fixtures/api.fixture';
 import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
 
 /**
- * The queue's CSAT settings as the host freezes them (`queue-csat-config.v1.json`, change
+ * The queue's CSAT settings as the host freezes them (`queue-csat-config.v2.json`, change
  * `csat-reaches-the-customer`), read from the verbatim copy the unit tests use.
  */
 const QUEUE_CSAT_FIXTURE = JSON.parse(
