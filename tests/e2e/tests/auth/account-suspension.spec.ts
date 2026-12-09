@@ -171,6 +171,12 @@ test.describe('Account suspension (full stack)', () => {
       hub.on('close', () => {
         hubClosed = true;
       });
+      // The server ends the connection with a SignalR Close message (`{"type":7}`), and the console
+      // answers it by signing out and loading /login at once: the page unloads before the socket's
+      // own close reaches the browser, so the Close message counts as the server's close.
+      hub.on('framereceived', (frame) => {
+        if (/"type":\s*7\b/.test(String(frame.payload))) hubClosed = true;
+      });
       await streamRequest;
 
       // ── The admin suspends the account from the console ──────────────────────────────────────

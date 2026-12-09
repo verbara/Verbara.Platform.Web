@@ -41,9 +41,15 @@ test.describe('MFA Admin (PA.1)', () => {
     // Audit log should now have a `mfa.admin.reset` entry referencing this
     // user. We hit the existing audit page rather than the API directly so
     // the assertion matches what an operator would see.
+    // The unfiltered first page renders first, and a filter typed while the console still loads
+    // its tenant can be lost to that load: the search is repeated until the filtered page shows.
     await page.goto('/admin/audit');
-    await page.getByTestId('audit-filter-action').fill('mfa.admin.reset');
-    await page.getByTestId('audit-search-button').click();
-    await expect(page.getByTestId('audit-table')).toContainText('mfa.admin.reset');
+    const table = page.getByTestId('audit-table');
+    await expect(table).toBeVisible();
+    await expect(async () => {
+      await page.getByTestId('audit-filter-action').fill('mfa.admin.reset');
+      await page.getByTestId('audit-search-button').click();
+      await expect(table).toContainText('mfa.admin.reset', { timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
   });
 });

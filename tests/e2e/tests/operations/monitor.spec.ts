@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Monitor', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -18,6 +19,7 @@ test.describe('Monitor', () => {
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/operations/wallboard');
     await page.getByTestId('sidebar-link-monitor').click();
     await expect(page).toHaveURL(/\/operations\/monitor/);

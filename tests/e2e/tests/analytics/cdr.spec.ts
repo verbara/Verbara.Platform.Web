@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 /**
  * CDR records — the list envelope, partial records and the error states (Web child
@@ -53,6 +54,7 @@ test.describe('CDR Records', () => {
   });
 
   test('should show CDR data table', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await expect(page.getByTestId('cdr-table')).toBeVisible();
   });
 
@@ -65,6 +67,7 @@ test.describe('CDR Records', () => {
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/analytics/dashboard');
     await page.getByTestId('sidebar-link-cdr').click();
     await expect(page).toHaveURL(/\/analytics\/cdr/);

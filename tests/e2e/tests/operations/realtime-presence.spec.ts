@@ -22,6 +22,10 @@ base.describe('Realtime presence (SignalR fanout)', () => {
     !SHOULD_RUN,
     'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform + Pro SignalR + demo seed)',
   );
+  base.fixme(
+    true,
+    'Web #638: the Agent States page reads an admin-only route, so the supervisor sees no agents',
+  );
 
   base('supervisor sees agent presence transition within 3s', async ({ browser }) => {
     const supervisorPage = await authenticate(browser, DEMO_SUPERVISOR);

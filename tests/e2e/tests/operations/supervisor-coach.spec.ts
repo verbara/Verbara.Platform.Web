@@ -70,6 +70,11 @@ base.describe('Supervisor silent listen and whisper (full stack)', () => {
     !SHOULD_RUN,
     'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform >= v2.29.0 with the [supervisor-listen] context + demo seed + a live voice call)',
   );
+  // tests/e2e/stack/up.sh sets it: that stack places no voice call, so there is no session to listen to.
+  base.skip(
+    process.env.E2E_LIVE_VOICE_CALLS === 'false',
+    'needs a live voice call with a tracked conversation; the stack places none (E2E_LIVE_VOICE_CALLS=false)',
+  );
 
   base(
     'a listen raises no banner on the agent, and the whisper still works',

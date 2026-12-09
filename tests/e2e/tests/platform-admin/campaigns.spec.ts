@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Campaigns', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -11,6 +12,7 @@ test.describe('Campaigns', () => {
   });
 
   test('should navigate to wizard on create', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.getByTestId('campaigns-create-btn').click();
     await expect(page).toHaveURL(/\/admin\/campaigns\/new/);
   });
@@ -22,6 +24,7 @@ test.describe('Campaigns', () => {
   test('should post the chosen queue name as targetQueueName on Save Draft', async ({
     demoAdminPage: page,
   }) => {
+    skipWithoutProLicence();
     await page.getByTestId('campaigns-create-btn').click();
     await expect(page).toHaveURL(/\/admin\/campaigns\/new/);
 

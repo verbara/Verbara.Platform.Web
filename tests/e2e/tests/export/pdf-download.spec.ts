@@ -1,8 +1,10 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { stat } from 'node:fs/promises';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('PDF export', () => {
   test('Downloads_Pdf_FromCdrDetailDrawer', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/analytics/cdr');
     await expect(page.getByTestId('cdr-page')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('cdr-table')).toBeVisible({ timeout: 15_000 });

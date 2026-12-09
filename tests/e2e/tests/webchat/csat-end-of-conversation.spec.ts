@@ -18,7 +18,9 @@ import {
   type RoutedConversation,
   type WebChatVisitor,
 } from '../../helpers/conversation-routing';
-import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
+import { API_BASE, DEMO_ADMIN, WEB_BASE } from '../../helpers/credentials';
+import { skipWithoutProLicence } from '../../helpers/licence';
+import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
 /**
  * The CSAT panel at the end of a WebChat conversation, in a real browser against a real Platform
@@ -229,7 +231,7 @@ class Visitor {
   ) {}
 
   static async open(browser: Browser): Promise<Visitor> {
-    const context = await browser.newContext({ baseURL: 'http://localhost' });
+    const context = await browser.newContext({ baseURL: WEB_BASE });
     await context.route(`**${HOST_PATH}`, (route) =>
       route.fulfill({ contentType: 'text/html', body: HOST_HTML }),
     );
@@ -339,6 +341,8 @@ async function setQueueCsat(
   queueId: string,
   csat: QueueCsat,
 ): Promise<QueueCsat | null> {
+  // Every test here sets a queue's CSAT config through this helper, and checks Platform answers it.
+  skipOnPlatformUpTo('v2.44.0', 'the queue CSAT config without promptTemplateId (Platform #781)');
   const before = await api.get(`${API_BASE}/api/v1/admin/queues/${queueId}`);
   expect(before.status(), `read queue ${queueId}`).toBe(200);
   const stored = ((await before.json()) as { csat?: QueueCsat | null }).csat ?? null;
@@ -493,6 +497,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     const {
       visitor: v,
@@ -548,6 +553,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     const {
       visitor: v,
@@ -666,6 +672,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     // The stimulus leaves the solicitation pending: the visitor dismisses, nothing is captured.
     const {

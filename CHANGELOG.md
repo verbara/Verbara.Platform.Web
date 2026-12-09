@@ -11,6 +11,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The `Playwright E2E` workflow starts the stack it tests (#632).** A run labeled `e2e` brings up Platform's
+  `docker/docker-compose.full.yml` at v2.44.0 from the published images, with the console built from the PR, seeds
+  it as Platform's demo does (`tests/e2e/stack/up.sh`), and runs the suite with `E2E_FULL_STACK=true`; it used to
+  start nothing, so 365 specs failed, almost all on the connection. The specs read `BACKEND_URL` (API) and `E2E_BASE_URL`
+  (console), so a manual run can point at another stack. Without a Pro licence the specs of licence-gated surfaces
+  skip with that reason, as does the whisper spec, which needs a live voice call. `partner-portal`, `r4-t27-bridge`,
+  `supervisor-silent-listen`, `account-suspension` and `mfa-admin-flow` are corrected against Platform v2.44.0. The
+  tests that fail on a console defect found this way are marked `fixme` with its issue: #637 (avatar contrast), #638
+  (Agent States for a supervisor), #639 (audit export), #640 (history read on a live message) and #641 (Speech
+  Analytics refresh). The queue CSAT tests that need Platform #781 skip while the stack runs v2.44.0.
 - **The queue form no longer sends a CSAT template id (queue-csat-drops-template-choice).** The `csat` member of
   the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
   `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops

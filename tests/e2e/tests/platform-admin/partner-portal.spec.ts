@@ -1,11 +1,14 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { authenticatedPage } from '../../helpers/auth-session';
+import { DEMO_SUPERVISOR } from '../../helpers/credentials';
 
 /**
  * Partner Portal smoke tests.
  *
- * Platform admins do NOT hold partner:* permissions, so every partner route
- * must redirect them to /unauthorized. This proves the permission gates are
- * correctly wired without needing a partner-tenant fixture.
+ * A supervisor holds no partner:* permission, so every partner route must redirect it to
+ * /unauthorized. This proves the permission gates are wired without needing a partner-tenant
+ * fixture. (The platform admin is no subject for this: its role carries every partner:*
+ * permission — Platform's RoleTemplateSeeder — so the guards let it through.)
  *
  * TODO(v1.7.1): Add `partnerAdminPage` fixture once demo-reset.sh seeds a
  * partner tenant + partner admin user. Then expand these specs to cover full
@@ -20,11 +23,16 @@ test.describe('Partner Portal — Permission Gates', () => {
   ];
 
   for (const route of partnerRoutes) {
-    test(`should redirect platform admin to /unauthorized at ${route}`, async ({
-      platformAdminPage: page,
+    test(`should redirect a user without partner permissions to /unauthorized at ${route}`, async ({
+      browser,
     }) => {
-      await page.goto(route);
-      await expect(page).toHaveURL(/\/unauthorized/);
+      const page = await authenticatedPage(browser, DEMO_SUPERVISOR);
+      try {
+        await page.goto(route);
+        await expect(page).toHaveURL(/\/unauthorized/);
+      } finally {
+        await page.context().close();
+      }
     });
   }
 
@@ -37,10 +45,13 @@ test.describe('Partner Portal — Permission Gates', () => {
     await expect(page.getByTestId('sidebar-group-partner-portal')).toHaveCount(0);
   });
 
-  test('customer detail route should also be permission-gated', async ({
-    platformAdminPage: page,
-  }) => {
-    await page.goto('/admin/partner/customers/some-customer');
-    await expect(page).toHaveURL(/\/unauthorized/);
+  test('customer detail route should also be permission-gated', async ({ browser }) => {
+    const page = await authenticatedPage(browser, DEMO_SUPERVISOR);
+    try {
+      await page.goto('/admin/partner/customers/some-customer');
+      await expect(page).toHaveURL(/\/unauthorized/);
+    } finally {
+      await page.context().close();
+    }
   });
 });

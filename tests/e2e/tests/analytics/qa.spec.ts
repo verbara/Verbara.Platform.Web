@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { availability, qaListFixture, stubQaAvailability } from '../../helpers/qa-availability';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 /**
  * QA Evaluations follow the availability read: the console does not present QA results
@@ -79,6 +80,7 @@ test.describe('QA Evaluations — available', () => {
   });
 
   test('the sidebar QA entry opens the page', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/analytics/dashboard');
     await page.getByTestId('sidebar-link-qa').click();
     await expect(page).toHaveURL(/\/analytics\/qa/);

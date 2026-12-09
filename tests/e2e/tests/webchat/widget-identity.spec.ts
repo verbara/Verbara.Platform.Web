@@ -8,7 +8,7 @@ import type {
   WebSocket,
 } from '@playwright/test';
 import { test, expect } from '../../fixtures/auth.fixture';
-import { API_BASE } from '../../helpers/credentials';
+import { API_BASE, WEB_BASE } from '../../helpers/credentials';
 
 /**
  * The widget's identity token in a real browser against a real Platform (change
@@ -66,7 +66,7 @@ class Visitor {
   private constructor(readonly context: BrowserContext) {}
 
   static async open(browser: Browser): Promise<Visitor> {
-    const context = await browser.newContext({ baseURL: 'http://localhost' });
+    const context = await browser.newContext({ baseURL: WEB_BASE });
     await context.route(`**${HOST_PATH}`, (route) =>
       route.fulfill({ contentType: 'text/html', body: HOST_HTML }),
     );

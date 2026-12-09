@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
 import { DEMO_ADMIN } from '../../helpers/credentials';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('DNC Lists', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -13,6 +14,7 @@ test.describe('DNC Lists', () => {
   });
 
   test('should create a DNC list', async ({ demoAdminPage: page, demoApiContext }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `E2E DNC ${Date.now()}`;
 
@@ -35,6 +37,7 @@ test.describe('DNC Lists', () => {
     demoAdminPage: page,
     demoApiContext,
   }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `E2E DNC Del ${Date.now()}`;
 

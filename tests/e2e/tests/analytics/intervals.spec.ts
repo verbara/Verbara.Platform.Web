@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Interval Table', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -22,6 +23,7 @@ test.describe('Interval Table', () => {
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/analytics/dashboard');
     await page.getByTestId('sidebar-link-intervals').click();
     await expect(page).toHaveURL(/\/analytics\/intervals/);
