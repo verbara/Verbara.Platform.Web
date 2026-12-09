@@ -3,23 +3,18 @@ import fixture from './__fixtures__/queue-csat-config.json';
 
 /**
  * The queue's CSAT settings, copied verbatim as JSON strings from the host change csat-reaches-the-customer
- * (`queue-csat-config.v1.json`; see `_source`). These tests pin the four wire names of the `csat` member of
+ * (`queue-csat-config.v2.json`; see `_source`). These tests pin the three wire names of the `csat` member of
  * CreateQueueRequest, UpdateQueueRequest and QueueDto that the queue form maps to and from.
  */
 
-const CSAT_FIELDS = [
-  'enabled',
-  'preferredChannel',
-  'promptTemplateId',
-  'samplingRatePercent',
-] as const;
+const CSAT_FIELDS = ['enabled', 'preferredChannel', 'samplingRatePercent'] as const;
 
 function parse(raw: string): Record<string, unknown> {
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
 describe('queue csat config fixture', () => {
-  it('Csat_ShouldCarryExactlyTheFourFields_WhenParsed', () => {
+  it('Csat_ShouldCarryExactlyTheThreeFields_WhenParsed', () => {
     const body = parse(fixture.csat);
     expect(Object.keys(body)).toEqual(['csat']);
     const csat = body['csat'] as Record<string, unknown>;
@@ -27,7 +22,6 @@ describe('queue csat config fixture', () => {
     expect(csat).toEqual({
       enabled: true,
       preferredChannel: 'email',
-      promptTemplateId: null,
       samplingRatePercent: 30,
     });
   });
@@ -38,7 +32,7 @@ describe('queue csat config fixture', () => {
     expect(dto['csat']).toBeNull();
   });
 
-  it('Rejected_ShouldKeepTheFourFieldsAndA400_WhenParsed', () => {
+  it('Rejected_ShouldKeepTheThreeFieldsAndA400_WhenParsed', () => {
     expect(fixture.rejected).toHaveLength(2);
     const parsed = fixture.rejected.map((raw) => parse(raw));
     for (const entry of parsed) {

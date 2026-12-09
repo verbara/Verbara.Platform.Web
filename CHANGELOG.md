@@ -21,6 +21,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tests that fail on a console defect found this way are marked `fixme` with its issue: #637 (avatar contrast), #638
   (Agent States for a supervisor), #639 (audit export), #640 (history read on a live message) and #641 (Speech
   Analytics refresh).
+- **The queue form no longer sends a CSAT template id (queue-csat-drops-template-choice).** The `csat` member of
+  the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
+  `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops
+  the per-queue template field from its queue API (no dispatch path read it). Against an older Platform the stored
+  template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives.
 
 ## [3.33.0-web] - 2026-12-07
 
