@@ -1,6 +1,14 @@
-import { test as base, expect } from '@playwright/test';
-import { DEMO_SUPERVISOR } from '../helpers/credentials';
-import { authenticatedPage as authenticate } from '../helpers/auth-session';
+import { test as base, expect, type APIRequestContext } from '@playwright/test';
+import { API_BASE, DEMO_ADMIN, DEMO_SUPERVISOR } from '../helpers/credentials';
+import { establishSession } from '../helpers/auth-session';
+import {
+  activateForAgent,
+  bearerApiContext,
+  idOf,
+  leaveQueue,
+  openWebChatSession,
+  type RoutedConversation,
+} from '../helpers/conversation-routing';
 import { availability, stubQaAvailability } from '../helpers/qa-availability';
 
 /**
@@ -15,15 +23,43 @@ import { availability, stubQaAvailability } from '../helpers/qa-availability';
  *     → Web SignalR client (`onHubEvent('OnConversationStateChanged')`)
  *     → TanStack Query invalidation of `['call-analytics']`
  *
- * Trigger: forced supervisor close on a seeded conversation. Assert: the
+ * Trigger: the close of a conversation the spec opens (a WebChat visitor
+ * session, routed to an agent of its own: Platform closes only an Active
+ * conversation). Assert: the
  * `/analytics/speech` page issues a `/api/v1/call-analytics/...` refetch
  * within 500ms of the bridge event.
  *
  * Requires the full stack (Platform API + Pro.Push.SignalR + demo seed).
+ * The supervisor's token comes from its own sign-in (establishSession), the
+ * way the console holds it.
  * Run with `E2E_FULL_STACK=true npx playwright test`. SKIPPED otherwise.
  */
 
 const SHOULD_RUN = process.env.E2E_FULL_STACK === 'true';
+
+/** Routing offers within the worker's 2 s poll; the reassign is retried for up to 45 s. */
+const TEST_BUDGET = 120_000;
+
+/** A disposable agent of the demo tenant, so no other spec's agent takes the offer. */
+async function createAgent(api: APIRequestContext) {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const account = {
+    tenantId: 'demo',
+    email: `e2e-bridge-${stamp}@demo.local`,
+    password: 'E2eBridgeAgent!2026',
+  };
+  const displayName = `E2E Bridge ${stamp}`;
+  const user = await api.post(`${API_BASE}/api/v1/admin/users`, {
+    data: { email: account.email, displayName, role: 'Agent', password: account.password },
+  });
+  expect(user.status(), 'create user').toBe(201);
+  const { id: userId } = (await user.json()) as { id: string };
+  const agent = await api.post(`${API_BASE}/api/v1/admin/agents`, {
+    data: { userId, displayName },
+  });
+  expect(agent.status(), 'create agent profile').toBe(201);
+  return { account, agentId: idOf(((await agent.json()) as { agentId: unknown }).agentId) };
+}
 
 base.describe('R4 T27 bridge (conversation close → call-analytics invalidation)', () => {
   base.skip(
@@ -33,8 +69,15 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
 
   base(
     'conversation close invalidates ["call-analytics"] within 500ms',
-    async ({ browser, request }) => {
-      const { page, token } = await authenticate(browser, DEMO_SUPERVISOR);
+    async ({ browser, playwright }) => {
+      base.setTimeout(TEST_BUDGET);
+      const admin = await bearerApiContext(playwright, DEMO_ADMIN);
+      const agent = await createAgent(admin);
+      const agentApi = await bearerApiContext(playwright, agent.account);
+      const context = await browser.newContext();
+      await establishSession(context, DEMO_SUPERVISOR);
+      const page = await context.newPage();
+      let routed: RoutedConversation | undefined;
 
       try {
         // The page renders its tabs only while post-call analysis runs; the bridge is what this spec measures, so the availability is
@@ -44,23 +87,8 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
         await expect(page.getByTestId('speech-analytics-page')).toBeVisible();
         await page.waitForLoadState('networkidle');
 
-        // Resolve a fixture conversation id. The demo seed exposes an active
-        // session list under the supervisor-scoped sessions endpoint; we pick
-        // the first one to force-close. If the seed is empty, the spec fails
-        // loudly instead of silently passing.
-        const sessionsRes = await request.get(`${API_BASE}/api/v1/supervisor/sessions`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!sessionsRes.ok()) {
-          throw new Error(
-            `Could not list supervisor sessions: ${sessionsRes.status()} (full stack required)`,
-          );
-        }
-        const sessionsBody: { items?: Array<{ id: string }> } = await sessionsRes.json();
-        const sessionId = sessionsBody.items?.[0]?.id;
-        if (!sessionId) {
-          throw new Error('No active conversation in demo seed; cannot exercise T27 bridge');
-        }
+        const visitor = await openWebChatSession(admin, DEMO_ADMIN.tenantId);
+        routed = await activateForAgent(admin, agentApi, visitor, agent.agentId);
 
         // Race the refetch promise BEFORE issuing the close so we never miss
         // the event. The page subscribes to OnConversationStateChanged and on
@@ -71,15 +99,19 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
           { timeout: 500 },
         );
 
-        const closeRes = await request.post(`${API_BASE}/api/v1/conversations/${sessionId}/close`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        expect(closeRes.ok()).toBeTruthy();
+        const closeRes = await agentApi.post(
+          `${API_BASE}/api/v1/conversations/${visitor.conversationId}/close`,
+          { data: {} },
+        );
+        expect(closeRes.status(), 'the agent closes its conversation').toBe(200);
 
         // Bridge round-trip: Pro publishes → Platform relays → Web invalidates.
         await refetchPromise;
       } finally {
-        await page.context().close();
+        await context.close();
+        if (routed) await leaveQueue(admin, routed, agent.agentId);
+        await agentApi.dispose();
+        await admin.dispose();
       }
     },
   );

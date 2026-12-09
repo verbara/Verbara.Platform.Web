@@ -1,0 +1,49 @@
+# Layered over Verbara.Platform's docker/docker-compose.full.yml by the Playwright E2E workflow
+# (.github/workflows/playwright.yml) and by tests/e2e/stack/up.sh for a local run:
+#
+#   docker compose -f <Verbara.Platform>/docker/docker-compose.full.yml \
+#                  -f tests/e2e/stack/docker-compose.e2e.yml up -d --wait
+#
+# The Platform services run the published release images instead of building from source, so no
+# package-feed token is needed. `web` keeps its build: full.yml builds it from the
+# Verbara.Platform.Web checkout next to Verbara.Platform, which is the change under test. asterisk
+# keeps its build too (Platform publishes no asterisk image).
+#
+# PLATFORM_VERSION names the release; the workflow checks Verbara.Platform out at the same tag, so
+# the compose file, gateway config and asterisk config match the images.
+services:
+  platform-api:
+    build: !reset null
+    image: ghcr.io/verbara/platform/api:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
+    pull_policy: missing
+    # The JWT signing keys in Redis, where realtime reads them (full.yml gives realtime
+    # ConnectionStrings__IdentityRedis but not the Api). Without this the Api signs with its own
+    # file key, realtime finds none (IDX10500), every hub negotiate answers 401 and the console
+    # never goes live. The same pair docker-compose.reference-smb.yml sets.
+    environment:
+      ConnectionStrings__IdentityRedis: redis:6379
+      Identity__JwtKeyRotation__UseRotationPool: 'true'
+    depends_on:
+      redis:
+        condition: service_healthy
+  realtime:
+    build: !reset null
+    image: ghcr.io/verbara/platform/realtime:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
+    pull_policy: missing
+    # Reads the keys under the Api's prefix: realtime's own default (verbara:platform:identity:) is
+    # not the Api's (asterisk:identity:). docker-compose.reference-smb.yml sets the same.
+    environment:
+      Identity__Redis__KeyPrefix: 'asterisk:identity:'
+  renderer:
+    build: !reset null
+    image: ghcr.io/verbara/platform/renderer:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
+    pull_policy: missing
+  mail:
+    build: !reset null
+    image: ghcr.io/verbara/platform/mail:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
+    pull_policy: missing
+  web:
+    # The console under test. WEB_DIR is the Verbara.Platform.Web checkout to build; full.yml's own
+    # context (../../Verbara.Platform.Web) is only right when both repos sit side by side.
+    build:
+      context: ${WEB_DIR:?WEB_DIR is required - the Verbara.Platform.Web checkout to build}

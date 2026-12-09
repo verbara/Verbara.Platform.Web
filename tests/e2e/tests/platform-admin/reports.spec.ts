@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Reports', () => {
   test.beforeEach(async ({ platformAdminPage: page }) => {
@@ -11,7 +12,11 @@ test.describe('Reports', () => {
     await expect(page.getByTestId('reports-create-btn')).toBeVisible();
   });
 
-  test('should show run and history buttons for seeded report', async ({ platformAdminPage: page, authenticatedApiContext }) => {
+  test('should show run and history buttons for seeded report', async ({
+    platformAdminPage: page,
+    authenticatedApiContext,
+  }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(authenticatedApiContext);
     const report = await api.createReport({
       name: `E2E Report ${Date.now()}`,
@@ -28,7 +33,11 @@ test.describe('Reports', () => {
     await api.deleteReport(report.id);
   });
 
-  test('should open history sheet when clicking history button', async ({ platformAdminPage: page, authenticatedApiContext }) => {
+  test('should open history sheet when clicking history button', async ({
+    platformAdminPage: page,
+    authenticatedApiContext,
+  }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(authenticatedApiContext);
     const report = await api.createReport({
       name: `E2E History ${Date.now()}`,

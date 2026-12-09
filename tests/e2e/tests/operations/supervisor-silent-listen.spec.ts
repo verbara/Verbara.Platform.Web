@@ -86,6 +86,18 @@ function recordHubFrames(page: Page): string[] {
   return frames;
 }
 
+/** Serves the console a runtime config that names a PBX socket, as a voice deployment's does. */
+async function withPbxSocket(page: Page) {
+  await page.route('**/config.json', async (route) => {
+    const response = await route.fetch();
+    const config = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: { ...config, asteriskWssUrl: 'wss://pbx.e2e.invalid:8089/ws' },
+    });
+  });
+}
+
 async function openSession(page: Page) {
   await page.goto('/operations/monitor');
   await waitForAppReady(page);
@@ -126,6 +138,10 @@ test.describe('Supervisor silent listen (mocked listen routes)', () => {
       body: { ...startFx.start.body, destination: 'phone' },
     }));
 
+    // The browser destination is offered as unavailable for want of a supervisor endpoint only
+    // where the deployment names a PBX socket; with none (the image's own config.json) the reason
+    // is `no-wss`. The socket is never reached: the listen-endpoint route answers 409 first.
+    await withPbxSocket(page);
     const control = await openSession(page);
     await expect(control).toHaveAttribute('data-listen-state', 'idle');
     await expect(control).toHaveAttribute('data-listen-default-destination', 'phone');

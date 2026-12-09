@@ -1,17 +1,26 @@
 name: Playwright E2E
 
-# E2E tests for Verbara Web. Opt-in via PR label `e2e` or manual workflow_dispatch.
+# E2E tests for Verbara Web against a running stack. Opt-in via PR label `e2e` or manual
+# workflow_dispatch.
 #
-# Why opt-in: Playwright tests require a running backend (Verbara Platform on
-# localhost:5000). Running on every PR would either need expensive Docker-Compose
-# bootstrap or fail fast with no signal. Opt-in keeps the workflow available for
-# major UI changes where E2E coverage matters.
+# The job brings the stack up itself (tests/e2e/stack/up.sh): Verbara.Platform's
+# docker/docker-compose.full.yml at PLATFORM_VERSION, with the published Platform images and `web`
+# built from this checkout, seeded as Platform's docker/demo/demo-reset.sh seeds its demo tenant.
+# The suite then runs with E2E_FULL_STACK=true against http://localhost (console) and
+# http://localhost:5000 (API). Without the optional E2E_PRO_LICENSE repository secret the stack runs
+# unlicensed, and the specs of licence-gated surfaces skip with that reason
+# (tests/e2e/helpers/licence.ts).
 #
-# To trigger: add the `e2e` label to a PR, or run manually from the Actions tab.
+# A manual run may instead point at a stack that is already up (backend_url + base_url); the job
+# then starts nothing and runs only the specs that do not need the full stack.
+#
+# Why opt-in: bringing the stack up (asterisk and web images built, Platform images pulled) and
+# running the whole suite on one worker takes long enough that it is not run on every PR.
 #
 # This job is NOT a required check on main. It runs informationally.
-# Backend availability is the test author's responsibility — see spec for plans
-# to add CI-bootstrapped backend in a future track.
+#
+# PLATFORM_VERSION is the Platform release the console is tested against; move it with each
+# Platform release whose API the console starts to use.
 
 on:
   pull_request:
@@ -19,53 +28,121 @@ on:
   workflow_dispatch:
     inputs:
       backend_url:
-        description: Backend URL for E2E (default http://localhost:5000)
+        description: API of a stack that is already up (e.g. http://host:5000). Empty starts one in the job.
         required: false
-        default: http://localhost:5000
+        default: ''
+      base_url:
+        description: Console of that stack (e.g. http://host). Must share the API's host. Used only with backend_url.
+        required: false
+        default: ''
 
 permissions:
   contents: read
   pull-requests: read
 
+env:
+  PLATFORM_VERSION: v2.44.0
+
 jobs:
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     # Only run if the label is `e2e` (skip other labeled events).
     if: |
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.label.name == 'e2e')
+    env:
+      # Empty input: the job's own stack.
+      OWN_STACK: ${{ !inputs.backend_url }}
+      BACKEND_URL: ${{ inputs.backend_url || 'http://localhost:5000' }}
+      E2E_BASE_URL: ${{ inputs.base_url || 'http://localhost' }}
+      COMPOSE_PROJECT_NAME: verbara-e2e
+      PLATFORM_DIR: ${{ github.workspace }}/platform
+      WEB_DIR: ${{ github.workspace }}/web
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          path: web
+          persist-credentials: false
+
+      - name: Checkout Verbara.Platform at the tested release (compose, gateway and asterisk config, demo SQL)
+        if: env.OWN_STACK == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: verbara/Verbara.Platform
+          ref: ${{ env.PLATFORM_VERSION }}
+          path: platform
+          sparse-checkout: docker
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: web/.nvmrc
           cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
+        working-directory: web
         run: npm ci
 
       - name: Install Playwright browsers (chromium only)
+        working-directory: web
         run: npx playwright install --with-deps chromium
 
-      - name: Build production bundle (WebChat widget + console, as the image does)
-        run: npm run build:all
+      - name: Pro licence for the stack (repository secret E2E_PRO_LICENSE, optional)
+        if: env.OWN_STACK == 'true'
+        env:
+          LICENCE: ${{ secrets.E2E_PRO_LICENSE }}
+        run: |
+          if [ -n "$LICENCE" ]; then
+            printf '%s' "$LICENCE" > "$RUNNER_TEMP/e2e.lic"
+            echo "E2E_LICENSE_FILE=$RUNNER_TEMP/e2e.lic" >> "$GITHUB_ENV"
+          else
+            echo "No E2E_PRO_LICENSE secret: the stack runs unlicensed and the licence-gated specs skip."
+          fi
+
+      # Also exports COMPOSE_FILE and E2E_PRO_LICENSE to the steps below.
+      - name: Start and seed the stack
+        if: env.OWN_STACK == 'true'
+        working-directory: web
+        run: bash tests/e2e/stack/up.sh
 
       - name: Run Playwright tests
-        run: npx playwright test -c tests/e2e/playwright.config.ts
+        working-directory: web
         env:
-          # Default to localhost; override via workflow_dispatch input.
-          BACKEND_URL: ${{ inputs.backend_url || 'http://localhost:5000' }}
+          E2E_FULL_STACK: ${{ env.OWN_STACK }}
+        run: npx playwright test -c tests/e2e/playwright.config.ts
 
-      - name: Upload Playwright report on failure
+      - name: Collect the stack's logs
+        if: failure() && env.OWN_STACK == 'true'
+        working-directory: web
+        env:
+          SERVICE_KEY: unused-for-logs
+        run: |
+          mkdir -p stack-logs
+          docker compose ps -a > stack-logs/ps.txt 2>&1 || true
+          for svc in platform-api realtime web nginx-gateway asterisk mail renderer postgres redis; do
+            docker compose logs --no-color "$svc" > "stack-logs/$svc.log" 2>&1 || true
+          done
+
+      - name: Upload Playwright report and stack logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ github.sha }}
-          path: playwright-report/
+          path: |
+            web/playwright-report/
+            web/test-results/
+            web/stack-logs/
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Stop the stack
+        if: always() && env.OWN_STACK == 'true'
+        working-directory: web
+        env:
+          SERVICE_KEY: unused-for-teardown
+        run: docker compose down -v --remove-orphans

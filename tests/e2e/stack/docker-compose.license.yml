@@ -1,0 +1,9 @@
+# Added by tests/e2e/stack/up.sh when E2E_LICENSE_FILE names a Pro licence: the Api reads it and the
+# licence-gated surfaces answer instead of 402. Without it the stack runs unlicensed and the specs
+# that need a licence skip (tests/e2e/helpers/licence.ts).
+services:
+  platform-api:
+    environment:
+      Licensing__FilePath: /etc/verbara/license.lic
+    volumes:
+      - ${E2E_LICENSE_FILE:?E2E_LICENSE_FILE is required with this file}:/etc/verbara/license.lic:ro

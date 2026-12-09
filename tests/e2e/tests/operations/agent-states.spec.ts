@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Agent States', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -22,6 +23,7 @@ test.describe('Agent States', () => {
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/operations/wallboard');
     await page.getByTestId('sidebar-link-agents').click();
     await expect(page).toHaveURL(/\/operations\/agents/);

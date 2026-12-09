@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Analytics Dashboard', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -18,10 +19,12 @@ test.describe('Analytics Dashboard', () => {
   });
 
   test('should display page title', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/analytics/cdr');
     await page.getByTestId('sidebar-link-dashboard').click();
     await expect(page).toHaveURL(/\/analytics\/dashboard/);

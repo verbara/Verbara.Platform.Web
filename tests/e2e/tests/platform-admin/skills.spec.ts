@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
 import { DEMO_ADMIN } from '../../helpers/credentials';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Skills', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -13,6 +14,7 @@ test.describe('Skills', () => {
   });
 
   test('should create a skill', async ({ demoAdminPage: page, demoApiContext }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `e2e-skill-${Date.now()}`;
 
@@ -27,6 +29,7 @@ test.describe('Skills', () => {
   });
 
   test('should search skills', async ({ demoAdminPage: page, demoApiContext }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `e2e-search-skill-${Date.now()}`;
 
@@ -40,6 +43,7 @@ test.describe('Skills', () => {
   });
 
   test('should delete with browser confirm', async ({ demoAdminPage: page, demoApiContext }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `e2e-delete-skill-${Date.now()}`;
 

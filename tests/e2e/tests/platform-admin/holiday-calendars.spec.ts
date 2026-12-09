@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
 import { DEMO_ADMIN } from '../../helpers/credentials';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Holiday Calendars', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -13,6 +14,7 @@ test.describe('Holiday Calendars', () => {
   });
 
   test('should create a calendar', async ({ demoAdminPage: page, demoApiContext }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `E2E Calendar ${Date.now()}`;
 
@@ -33,6 +35,7 @@ test.describe('Holiday Calendars', () => {
     demoAdminPage: page,
     demoApiContext,
   }) => {
+    skipWithoutProLicence();
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const name = `E2E Cal Del ${Date.now()}`;
 

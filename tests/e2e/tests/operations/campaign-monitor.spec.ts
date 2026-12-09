@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect } from '../../fixtures/auth.fixture';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 test.describe('Campaign Monitor', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -31,6 +32,7 @@ test.describe('Campaign Monitor', () => {
   });
 
   test('should navigate via sidebar', async ({ demoAdminPage: page }) => {
+    skipWithoutProLicence();
     await page.goto('/operations/wallboard');
     await page.getByTestId('sidebar-link-campaigns').click();
     await expect(page).toHaveURL(/\/operations\/campaigns/);

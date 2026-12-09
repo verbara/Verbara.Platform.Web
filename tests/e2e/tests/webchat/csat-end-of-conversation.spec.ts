@@ -18,7 +18,8 @@ import {
   type RoutedConversation,
   type WebChatVisitor,
 } from '../../helpers/conversation-routing';
-import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
+import { API_BASE, DEMO_ADMIN, WEB_BASE } from '../../helpers/credentials';
+import { skipWithoutProLicence } from '../../helpers/licence';
 
 /**
  * The CSAT panel at the end of a WebChat conversation, in a real browser against a real Platform
@@ -229,7 +230,7 @@ class Visitor {
   ) {}
 
   static async open(browser: Browser): Promise<Visitor> {
-    const context = await browser.newContext({ baseURL: 'http://localhost' });
+    const context = await browser.newContext({ baseURL: WEB_BASE });
     await context.route(`**${HOST_PATH}`, (route) =>
       route.fulfill({ contentType: 'text/html', body: HOST_HTML }),
     );
@@ -496,6 +497,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     const {
       visitor: v,
@@ -551,6 +553,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     const {
       visitor: v,
@@ -669,6 +672,7 @@ test.describe('WebChat CSAT panel at the end of the conversation (full stack)', 
     demoApiContext,
     playwright,
   }) => {
+    skipWithoutProLicence();
     test.setTimeout(TEST_BUDGET);
     // The stimulus leaves the solicitation pending: the visitor dismisses, nothing is captured.
     const {
