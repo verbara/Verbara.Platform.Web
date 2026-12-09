@@ -20,7 +20,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `supervisor-silent-listen`, `account-suspension` and `mfa-admin-flow` are corrected against Platform v2.44.0. The
   tests that fail on a console defect found this way are marked `fixme` with its issue: #637 (avatar contrast), #638
   (Agent States for a supervisor), #639 (audit export), #640 (history read on a live message) and #641 (Speech
-  Analytics refresh).
+  Analytics refresh). The queue CSAT tests that need Platform #781 skip while the stack runs v2.44.0.
 - **The queue form no longer sends a CSAT template id (queue-csat-drops-template-choice).** The `csat` member of
   the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
   `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops

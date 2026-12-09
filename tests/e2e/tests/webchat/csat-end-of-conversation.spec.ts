@@ -20,6 +20,7 @@ import {
 } from '../../helpers/conversation-routing';
 import { API_BASE, DEMO_ADMIN, WEB_BASE } from '../../helpers/credentials';
 import { skipWithoutProLicence } from '../../helpers/licence';
+import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
 /**
  * The CSAT panel at the end of a WebChat conversation, in a real browser against a real Platform
@@ -340,6 +341,8 @@ async function setQueueCsat(
   queueId: string,
   csat: QueueCsat,
 ): Promise<QueueCsat | null> {
+  // Every test here sets a queue's CSAT config through this helper, and checks Platform answers it.
+  skipOnPlatformUpTo('v2.44.0', 'the queue CSAT config without promptTemplateId (Platform #781)');
   const before = await api.get(`${API_BASE}/api/v1/admin/queues/${queueId}`);
   expect(before.status(), `read queue ${queueId}`).toBe(200);
   const stored = ((await before.json()) as { csat?: QueueCsat | null }).csat ?? null;

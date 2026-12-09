@@ -28,6 +28,10 @@ services:
       ConnectionStrings__Redis: redis:6379
       ConnectionStrings__IdentityRedis: redis:6379
       Identity__JwtKeyRotation__UseRotationPool: 'true'
+      # Every visitor of the suite comes from one address, so the per-address WebChat limits (20 new
+      # sessions and 120 messages a minute) answer 429 to the later webchat specs.
+      WebChat__RateLimit__SessionsPerMinutePerIp: '1000'
+      WebChat__RateLimit__MessagesPerMinutePerIp: '5000'
     depends_on:
       redis:
         condition: service_healthy

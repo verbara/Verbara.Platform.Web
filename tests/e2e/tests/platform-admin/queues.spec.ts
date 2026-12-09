@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { ApiHelper } from '../../fixtures/api.fixture';
 import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
+import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
 /**
  * The queue's CSAT settings as the host freezes them (`queue-csat-config.v2.json`, change
@@ -107,6 +108,7 @@ test.describe('Queue CSAT settings (requires Platform with csat-reaches-the-cust
     demoAdminPage: page,
     demoApiContext,
   }) => {
+    skipOnPlatformUpTo('v2.44.0', 'the queue CSAT config without promptTemplateId (Platform #781)');
     const api = new ApiHelper(demoApiContext, DEMO_ADMIN.tenantId);
     const created = (await (
       await api.createQueue({ name: `E2E CSAT Queue ${Date.now()}` })
