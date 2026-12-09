@@ -330,7 +330,6 @@ class Visitor {
 interface QueueCsat {
   enabled: boolean;
   preferredChannel: string | null;
-  promptTemplateId: string | null;
   samplingRatePercent: number;
 }
 
@@ -358,7 +357,6 @@ async function restoreQueueCsat(
   const csat = stored ?? {
     enabled: false,
     preferredChannel: null,
-    promptTemplateId: null,
     samplingRatePercent: 100,
   };
   await api.put(`${API_BASE}/api/v1/admin/queues/${queueId}`, { data: { csat } }).catch(() => {});
@@ -411,7 +409,6 @@ class Run {
 const SURVEYED: QueueCsat = {
   enabled: true,
   preferredChannel: 'webchat',
-  promptTemplateId: null,
   samplingRatePercent: 100,
 };
 

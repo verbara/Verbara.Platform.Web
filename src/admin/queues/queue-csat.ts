@@ -60,8 +60,8 @@ function sameCsatValues(a: QueueCsatFormValues, b: QueueCsatFormValues): boolean
 /**
  * The `csat` member of the request body, or `undefined` to omit it. It is sent when the queue had a stored config
  * or when any CSAT field differs from what the form opened with, so an untouched queue with no config keeps `null`
- * (an absent member keeps the stored value). `promptTemplateId` has no control: the loaded value is sent back
- * unchanged, and it is `null` on create or when the loaded `csat` was `null`.
+ * (an absent member keeps the stored value). Only the three wire members are sent: a member the loaded object
+ * carries beyond them (an older Platform's `promptTemplateId`) is not echoed back.
  */
 export function csatToApi(
   values: QueueCsatFormValues,
@@ -71,7 +71,6 @@ export function csatToApi(
   return {
     enabled: values.csatEnabled,
     preferredChannel: values.csatPreferredChannel === 'auto' ? null : values.csatPreferredChannel,
-    promptTemplateId: loaded?.promptTemplateId ?? null,
     samplingRatePercent: Number(values.csatSamplingRatePercent.trim()),
   };
 }
