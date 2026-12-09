@@ -47,9 +47,8 @@ type QueueDto = components['schemas']['QueueDto'];
 
 const onSubmit = vi.fn();
 
-/** The host fixture's `csat` object: `{ enabled: true, preferredChannel: "email", promptTemplateId: null, samplingRatePercent: 30 }`. */
+/** The host fixture's `csat` object: `{ enabled: true, preferredChannel: "email", samplingRatePercent: 30 }`. */
 const FIXTURE_CSAT = (JSON.parse(fixture.csat) as { csat: QueueCsatConfig }).csat;
-const STORED_TEMPLATE_ID = '7b1e4c2a9f3d4e8b8a6c5d4e3f2a1b0c';
 const CHANNELS = ['auto', 'voice', 'webchat', 'email', 'sms'] as const;
 
 function renderWithWrapUp(defaultWrapUpSeconds: string) {
@@ -173,7 +172,6 @@ describe('QueueForm customer satisfaction tab', () => {
     expect(FIXTURE_CSAT).toEqual({
       enabled: true,
       preferredChannel: 'email',
-      promptTemplateId: null,
       samplingRatePercent: 30,
     });
   });
@@ -221,9 +219,8 @@ describe('QueueForm customer satisfaction tab', () => {
     expect(await submittedCsat()).toEqual({ ...FIXTURE_CSAT, samplingRatePercent: Number(value) });
   });
 
-  it('QueueForm_ShouldOfferNoTemplateControlAndKeepTheStoredId_WhenTheRateAndChannelChange', async () => {
-    const stored: QueueCsatConfig = { ...FIXTURE_CSAT, promptTemplateId: STORED_TEMPLATE_ID };
-    renderForm({ csat: stored });
+  it('QueueForm_ShouldOfferNoTemplateControl_WhenTheRateAndChannelChange', async () => {
+    renderForm({ csat: FIXTURE_CSAT });
     await openCsatTab();
 
     expect(document.querySelector('[data-testid*="template" i]')).toBeNull();
@@ -236,7 +233,6 @@ describe('QueueForm customer satisfaction tab', () => {
     expect(await submittedCsat()).toEqual({
       enabled: true,
       preferredChannel: 'sms',
-      promptTemplateId: STORED_TEMPLATE_ID,
       samplingRatePercent: 30,
     });
     expect(fetchStub).not.toHaveBeenCalled();
@@ -253,12 +249,29 @@ describe('QueueForm customer satisfaction tab', () => {
   });
 
   it('QueueForm_ShouldSendTheStoredCsatBack_WhenAQueueWithAConfigIsSavedUntouched', async () => {
-    const stored: QueueCsatConfig = { ...FIXTURE_CSAT, promptTemplateId: STORED_TEMPLATE_ID };
-    renderForm({ csat: stored });
+    renderForm({ csat: FIXTURE_CSAT });
 
     submit();
 
-    expect(await submittedCsat()).toEqual(stored);
+    expect(await submittedCsat()).toEqual(FIXTURE_CSAT);
+  });
+
+  it('QueueForm_ShouldNotEchoATemplateId_WhenAnOlderPlatformReturnsOne', async () => {
+    const olderPlatformCsat = {
+      ...FIXTURE_CSAT,
+      promptTemplateId: '7b1e4c2a9f3d4e8b8a6c5d4e3f2a1b0c',
+    } as QueueCsatConfig;
+    renderForm({ csat: olderPlatformCsat });
+
+    submit();
+
+    const sent = await submittedCsat();
+    expect(sent).toEqual(FIXTURE_CSAT);
+    expect(Object.keys(sent as object)).toEqual([
+      'enabled',
+      'preferredChannel',
+      'samplingRatePercent',
+    ]);
   });
 
   it('QueueForm_ShouldOmitCsatOnCreate_WhenTheDefaultsAreUntouched', async () => {
@@ -268,7 +281,7 @@ describe('QueueForm customer satisfaction tab', () => {
     expect(await submittedCsat()).toBeUndefined();
   });
 
-  it('QueueForm_ShouldSendANullTemplateOnCreate_WhenTheAdminTurnsCsatOn', async () => {
+  it('QueueForm_ShouldSendTheDefaultsOnCreate_WhenTheAdminTurnsCsatOn', async () => {
     renderForm({ mode: 'create' });
     await openCsatTab();
     fireEvent.click(screen.getByTestId('queue-form-csat-enabled'));
@@ -277,7 +290,6 @@ describe('QueueForm customer satisfaction tab', () => {
     expect(await submittedCsat()).toEqual({
       enabled: true,
       preferredChannel: null,
-      promptTemplateId: null,
       samplingRatePercent: 100,
     });
   });
@@ -288,7 +300,6 @@ describe('QueueForm customer satisfaction tab', () => {
       const stored: QueueCsatConfig = {
         ...FIXTURE_CSAT,
         preferredChannel: channel === 'email' ? 'voice' : 'email',
-        promptTemplateId: STORED_TEMPLATE_ID,
       };
       renderForm({ csat: stored });
       await openCsatTab();

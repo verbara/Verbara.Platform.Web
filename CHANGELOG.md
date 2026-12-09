@@ -9,6 +9,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The queue form no longer sends a CSAT template id (queue-csat-drops-template-choice).** The `csat` member of
+  the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
+  `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops
+  the per-queue template field from its queue API (no dispatch path read it). Against an older Platform the stored
+  template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives.
+
 ### Fixed
 
 - **The console image keeps Platform's service routes inside (console-image-keeps-service-routes-inside).** Platform's

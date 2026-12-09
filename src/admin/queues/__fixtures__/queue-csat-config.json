@@ -1,14 +1,14 @@
 {
   "_source": {
-    "csat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"csat\" (the QueueCsatConfigDto, optional \"csat\" member of CreateQueueRequest, UpdateQueueRequest and QueueDto).",
-    "queueDtoWithoutCsat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"_examples.queueDtoWithoutCsat\" (a queue with no stored config).",
-    "rejected": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v1.json, member \"_examples.rejected\", one string per entry (each answered 400).",
+    "csat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v2.json, member \"csat\" (the QueueCsatConfigDto, optional \"csat\" member of CreateQueueRequest, UpdateQueueRequest and QueueDto).",
+    "queueDtoWithoutCsat": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v2.json, member \"_examples.queueDtoWithoutCsat\" (a queue with no stored config).",
+    "rejected": "Verbara.Platform tests/Verbara.Platform.Api.Tests/Csat/Fixtures/queue-csat-config.v2.json, member \"_examples.rejected\", one string per entry (each answered 400).",
     "rule": "Platform's contract fixture. Copied verbatim as JSON strings; never edit them to make a test pass: re-copy from the Platform fixture."
   },
-  "csat": "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"email\",\"promptTemplateId\":null,\"samplingRatePercent\":30}}",
+  "csat": "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"email\",\"samplingRatePercent\":30}}",
   "queueDtoWithoutCsat": "{\"csat\":null}",
   "rejected": [
-    "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"email\",\"promptTemplateId\":null,\"samplingRatePercent\":101},\"status\":400}",
-    "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"fax\",\"promptTemplateId\":null,\"samplingRatePercent\":30},\"status\":400}"
+    "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"email\",\"samplingRatePercent\":101},\"status\":400}",
+    "{\"csat\":{\"enabled\":true,\"preferredChannel\":\"fax\",\"samplingRatePercent\":30},\"status\":400}"
   ]
 }
