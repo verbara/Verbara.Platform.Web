@@ -117,7 +117,7 @@ export function ForgotPasswordPage() {
               </div>
               <Button
                 type="submit"
-                className="w-full bg-brand text-brand-foreground hover:bg-brand/90"
+                className="w-full bg-brand text-brand-foreground hover:bg-brand-hover"
                 disabled={loading || !email.trim() || !tenant.trim()}
                 data-testid="forgot-submit"
               >

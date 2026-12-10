@@ -36,6 +36,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   checks that the bubble shows the stored text, that no pending bubble remains, and that the message cost one or two
   history reads; the `fixme` that named #640 is gone. No console code changes.
 
+- **Text on the default brand colour is readable (#637) (default-brand-text-contrast).** Without a tenant brand,
+  text on the teal brand fill was white, 3.74:1, under the 4.5:1 WCAG AA minimum: the avatar initials in the rail on
+  every page, the sign-in, password and MFA buttons, the error page button, the selected date-range preset and the
+  rail's agent badge. The default foreground is now dark slate `#0f172a` (4.77:1), the same colour the console
+  already picks for a tenant brand of that teal, and the date-range preset and the rail badge use the brand
+  foreground instead of a fixed white. Brand buttons hover with a new `--color-brand-hover` fill that moves away from
+  the text colour (lighter under dark text, darker under white, 7.17:1 for the default), so hovering no longer lowers
+  the contrast; a tenant brand gets the same rule. The four accessibility checks of the admin users, admin queues,
+  operations agents and analytics dashboard pages run again.
+
 - **Speech Analytics refreshes when a conversation ends (#641, speech-analytics-refreshes-on-ended-states).** The page
   refetched its topics, sentiment and compliance results only on a conversation state `ended`, which Platform never
   sends, so it never refreshed on its own. It now refetches when an `OnConversationStateChanged` frame reaches a state in

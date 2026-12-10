@@ -1,12 +1,15 @@
 /**
- * The theme layer (design D5): the favicon and the five Tailwind 4 brand properties, painted inline
+ * The theme layer (design D5): the favicon and the six Tailwind 4 brand properties, painted inline
  * on the document root and restored by a reset.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   BRAND_CSS_PROPERTIES,
   applyBrandTheme,
   brandForeground,
+  contrastRatio,
   resetBrandTheme,
 } from './brand-theme';
 import type { PublicBrandingDto } from './public-branding';
@@ -50,7 +53,7 @@ describe('applyBrandTheme', () => {
     expect(icon().hasAttribute('type')).toBe(false);
   });
 
-  it('applyBrandTheme_ShouldSetTheFiveBrandProperties_WhenTheBrandHasAPrimaryColour', () => {
+  it('applyBrandTheme_ShouldSetTheSixBrandProperties_WhenTheBrandHasAPrimaryColour', () => {
     applyBrandTheme(brand({ primaryColor: '#336699' }));
 
     expect(rootStyle().getPropertyValue('--color-brand')).toBe('#336699');
@@ -62,6 +65,18 @@ describe('applyBrandTheme', () => {
     );
     expect(rootStyle().getPropertyValue('--color-rail-active-border')).toBe('#336699');
     expect(rootStyle().getPropertyValue('--color-brand-foreground')).toBe('#ffffff');
+    expect(rootStyle().getPropertyValue('--color-brand-hover')).toBe(
+      'color-mix(in oklab, #336699 80%, black)',
+    );
+  });
+
+  it('applyBrandTheme_ShouldLightenTheHover_WhenTheForegroundIsDark', () => {
+    applyBrandTheme(brand({ primaryColor: '#0d9488' }));
+
+    expect(rootStyle().getPropertyValue('--color-brand-foreground')).toBe('#0f172a');
+    expect(rootStyle().getPropertyValue('--color-brand-hover')).toBe(
+      'color-mix(in oklab, #0d9488 80%, white)',
+    );
   });
 
   it('applyBrandTheme_ShouldLeaveTheDefaults_WhenTheBrandSetsNeitherFaviconNorColour', () => {
@@ -84,6 +99,45 @@ describe('applyBrandTheme', () => {
   });
 });
 
+const indexCss = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf-8');
+
+/** A token's literal value in the `@theme` block of `index.css`. */
+function themeToken(name: string): string {
+  const match = new RegExp(`^\\s*${name}:\\s*(#[0-9a-fA-F]{3,8});`, 'm').exec(indexCss);
+  if (!match?.[1]) throw new Error(`${name} not found in index.css`);
+  return match[1];
+}
+
+describe('default brand tokens (Web #637)', () => {
+  it('defaultBrand_ShouldUseTheForegroundBrandForegroundPicks_WhenNoTenantBrandIsApplied', () => {
+    expect(themeToken('--color-brand-foreground')).toBe(
+      brandForeground(themeToken('--color-brand')),
+    );
+  });
+
+  it('defaultBrand_ShouldMeetAAContrast_WhenTextSitsOnTheBrandFill', () => {
+    expect(
+      contrastRatio(themeToken('--color-brand-foreground'), themeToken('--color-brand')),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('defaultBrand_ShouldMeetAAContrast_WhenTheBrandFillIsHovered', () => {
+    expect(
+      contrastRatio(themeToken('--color-brand-foreground'), themeToken('--color-brand-hover')),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('contrastRatio', () => {
+  it('contrastRatio_ShouldBe21_WhenTheColoursAreBlackAndWhite', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+  });
+
+  it('contrastRatio_ShouldMatchTheWcagFigure_WhenWhiteSitsOnTheDefaultTeal', () => {
+    expect(contrastRatio('#ffffff', '#0d9488')).toBeCloseTo(3.74, 2);
+  });
+});
+
 describe('brandForeground', () => {
   it('brandForeground_ShouldPickWhite_WhenThePrimaryIsBlack', () => {
     expect(brandForeground('#000000')).toBe('#ffffff');
@@ -101,7 +155,7 @@ describe('brandForeground', () => {
 });
 
 describe('resetBrandTheme', () => {
-  it('resetBrandTheme_ShouldRestoreTheOriginalFaviconAndRemoveTheFiveProperties_WhenABrandWasApplied', () => {
+  it('resetBrandTheme_ShouldRestoreTheOriginalFaviconAndRemoveTheSixProperties_WhenABrandWasApplied', () => {
     applyBrandTheme(brand({ faviconUrl: '/acme.svg', primaryColor: '#ffffff' }));
     expect(rootStyle().getPropertyValue('--color-brand-foreground')).toBe('#0f172a');
 
@@ -109,7 +163,7 @@ describe('resetBrandTheme', () => {
 
     expect(icon().getAttribute('href')).toBe('/favicon.svg');
     expect(icon().getAttribute('type')).toBe('image/svg+xml');
-    expect(BRAND_CSS_PROPERTIES).toHaveLength(5);
+    expect(BRAND_CSS_PROPERTIES).toHaveLength(6);
     for (const property of BRAND_CSS_PROPERTIES) {
       expect(rootStyle().getPropertyValue(property)).toBe('');
     }

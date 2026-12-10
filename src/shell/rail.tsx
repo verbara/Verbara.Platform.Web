@@ -88,7 +88,7 @@ export function Rail() {
           <RailIcon to="/agent" icon={MessageSquare} label={t('nav.agent')} />
           {agentAlerts > 0 && (
             <span
-              className="pointer-events-none absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white"
+              className="pointer-events-none absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-brand-foreground"
               data-testid="agent-rail-badge"
             >
               {agentAlerts > 9 ? '9+' : agentAlerts}
