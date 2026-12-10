@@ -462,7 +462,7 @@ export function LoginPage() {
 
           <Button
             type="submit"
-            className="w-full bg-brand text-brand-foreground hover:bg-brand/90"
+            className="w-full bg-brand text-brand-foreground hover:bg-brand-hover"
             disabled={loading || !email.trim() || !password.trim()}
             data-testid="login-submit"
           >

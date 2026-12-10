@@ -10,7 +10,10 @@
   --color-brand: #0d9488;
   --color-brand-light: #14b8a6;
   --color-brand-dark: #0f766e;
-  --color-brand-foreground: #ffffff;
+  /* brandForeground(--color-brand): the default pair follows the rule tenant brands get (Web #637). */
+  --color-brand-foreground: #0f172a;
+  /* The hover fill moves away from the foreground: lighter under dark text, darker under white. */
+  --color-brand-hover: #14b8a6;
 
   --color-success: #22c55e;
   --color-warning: #f59e0b;

@@ -39,7 +39,7 @@ export function DateRangePicker({ value, onChange }: DateRangePickerProps) {
             onClick={() => onChange({ from: p.from, to: p.to })}
             className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               value.from === p.from && value.to === p.to
-                ? 'bg-brand text-white'
+                ? 'bg-brand text-brand-foreground'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
             }`}
           >

@@ -203,7 +203,7 @@ export function MfaVerify({
             data-testid="login-mfa-recovery-input"
           />
           <Button
-            className="w-full bg-brand text-brand-foreground hover:bg-brand/90"
+            className="w-full bg-brand text-brand-foreground hover:bg-brand-hover"
             disabled={loading || !recoveryCode.trim()}
             onClick={() => void verifyCode(recoveryCode)}
             data-testid="login-mfa-submit"

@@ -8,12 +8,13 @@ import type { PublicBrandingDto } from './public-branding';
  * `document`.
  */
 
-/** The five properties a primary colour sets, and a reset removes. */
+/** The six properties a primary colour sets, and a reset removes. */
 export const BRAND_CSS_PROPERTIES = [
   '--color-brand',
   '--color-brand-light',
   '--color-brand-dark',
   '--color-brand-foreground',
+  '--color-brand-hover',
   '--color-rail-active-border',
 ] as const;
 
@@ -51,6 +52,11 @@ function contrast(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/** WCAG contrast ratio of two hex colours (alpha ignored); 4.5 is the AA floor for normal text. */
+export function contrastRatio(a: string, b: string): number {
+  return contrast(luminance(a), luminance(b));
+}
+
 /** `#ffffff` or `#0f172a`, whichever has the higher WCAG contrast against the primary. */
 export function brandForeground(primary: string): string {
   const l = luminance(primary);
@@ -59,7 +65,7 @@ export function brandForeground(primary: string): string {
     : DARK_FOREGROUND;
 }
 
-/** Restore the original favicon and remove the five brand properties. */
+/** Restore the original favicon and remove the six brand properties. */
 export function resetBrandTheme(): void {
   if (typeof document === 'undefined') return;
   const link = iconLink();
@@ -96,7 +102,15 @@ export function applyBrandTheme(brand: PublicBrandingDto | null): void {
     style.setProperty('--color-brand', primary);
     style.setProperty('--color-brand-light', `color-mix(in oklab, ${primary} 80%, white)`);
     style.setProperty('--color-brand-dark', `color-mix(in oklab, ${primary} 80%, black)`);
-    style.setProperty('--color-brand-foreground', brandForeground(primary));
+    const foreground = brandForeground(primary);
+    style.setProperty('--color-brand-foreground', foreground);
+    // The hover fill moves away from the foreground, so hovering never lowers the text contrast.
+    style.setProperty(
+      '--color-brand-hover',
+      foreground === DARK_FOREGROUND
+        ? `color-mix(in oklab, ${primary} 80%, white)`
+        : `color-mix(in oklab, ${primary} 80%, black)`,
+    );
     style.setProperty('--color-rail-active-border', primary);
   }
 }

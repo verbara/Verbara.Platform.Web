@@ -29,6 +29,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Text on the default brand colour is readable (#637) (default-brand-text-contrast).** Without a tenant brand,
+  text on the teal brand fill was white, 3.74:1, under the 4.5:1 WCAG AA minimum: the avatar initials in the rail on
+  every page, the sign-in, password and MFA buttons, the error page button, the selected date-range preset and the
+  rail's agent badge. The default foreground is now dark slate `#0f172a` (4.77:1), the same colour the console
+  already picks for a tenant brand of that teal, and the date-range preset and the rail badge use the brand
+  foreground instead of a fixed white. Brand buttons hover with a new `--color-brand-hover` fill that moves away from
+  the text colour (lighter under dark text, darker under white, 7.17:1 for the default), so hovering no longer lowers
+  the contrast; a tenant brand gets the same rule. The four accessibility checks of the admin users, admin queues,
+  operations agents and analytics dashboard pages run again.
+
 - **The console image keeps Platform's service routes inside (console-image-keeps-service-routes-inside).** Platform's
   `/api/…/internal` routes and its CSAT email and SMS reply routes are called by other Platform services, never by a
   browser, and Platform's own gateway already answers them 404. The console image now does the same, with the same
