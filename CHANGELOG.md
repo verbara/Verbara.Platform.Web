@@ -21,6 +21,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tests that fail on a console defect found this way are marked `fixme` with its issue: #637 (avatar contrast), #638
   (Agent States for a supervisor), #639 (audit export), #640 (history read on a live message) and #641 (Speech
   Analytics refresh). The queue CSAT tests that need Platform #781 skip while the stack runs v2.44.0.
+
 - **The queue form no longer sends a CSAT template id (queue-csat-drops-template-choice).** The `csat` member of
   the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
   `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops
@@ -28,6 +29,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives.
 
 ### Fixed
+
+- **The contact history E2E test runs again and follows the living spec (contact-history-live-message-test).** Its
+  live-message step expected no `/history` read, but the spec has the console re-read `/history` for a live message,
+  whose frame carries the channel name instead of the text, so the bubble shows the stored text (#524). The step now
+  checks that the bubble shows the stored text, that no pending bubble remains, and that the message cost one or two
+  history reads; the `fixme` that named #640 is gone. No console code changes.
 
 - **Speech Analytics refreshes when a conversation ends (#641, speech-analytics-refreshes-on-ended-states).** The page
   refetched its topics, sentiment and compliance results only on a conversation state `ended`, which Platform never
@@ -38,6 +45,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   states that leave the working set now builds on, so a literal Platform does not send no longer compiles. The unused
   `useConversationStateStream` hook, which carried the same `ended` comparison, is deleted, and the generated-types
   adoption baseline goes from 31 to 30. The `r4-t27-bridge` E2E spec is no longer marked `fixme`.
+
 - **The console image keeps Platform's service routes inside (console-image-keeps-service-routes-inside).** Platform's
   `/api/…/internal` routes and its CSAT email and SMS reply routes are called by other Platform services, never by a
   browser, and Platform's own gateway already answers them 404. The console image now does the same, with the same
