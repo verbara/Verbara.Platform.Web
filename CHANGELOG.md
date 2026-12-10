@@ -29,6 +29,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The contact history E2E test runs again and follows the living spec (contact-history-live-message-test).** Its
+  live-message step expected no `/history` read, but the spec has the console re-read `/history` for a live message,
+  whose frame carries the channel name instead of the text, so the bubble shows the stored text (#524). The step now
+  checks that the bubble shows the stored text, that no pending bubble remains, and that the message cost one or two
+  history reads; the `fixme` that named #640 is gone. No console code changes.
 - **The console image keeps Platform's service routes inside (console-image-keeps-service-routes-inside).** Platform's
   `/api/…/internal` routes and its CSAT email and SMS reply routes are called by other Platform services, never by a
   browser, and Platform's own gateway already answers them 404. The console image now does the same, with the same
