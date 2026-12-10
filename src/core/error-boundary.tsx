@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <p className="mt-2 text-slate-500">{this.state.error?.message}</p>
           <button
             type="button"
-            className="mt-4 rounded-md bg-brand px-4 py-2 text-brand-foreground hover:bg-brand-dark"
+            className="mt-4 rounded-md bg-brand px-4 py-2 text-brand-foreground hover:bg-brand-hover"
             onClick={() => {
               this.setState({ hasError: false });
               window.location.href = '/';

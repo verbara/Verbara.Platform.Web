@@ -18,10 +18,6 @@ test.describe('WCAG baseline (axe-core)', () => {
   });
 
   test('admin/users has no critical or serious violations', async ({ demoAdminPage: page }) => {
-    test.fixme(
-      true,
-      'Web #637: the avatar initials on the default brand colour fail AA contrast (3.74:1)',
-    );
     await page.goto('/admin/users');
     await waitForAppReady(page);
     const blocking = await runAxe(page);
@@ -29,10 +25,6 @@ test.describe('WCAG baseline (axe-core)', () => {
   });
 
   test('admin/queues has no critical or serious violations', async ({ demoAdminPage: page }) => {
-    test.fixme(
-      true,
-      'Web #637: the avatar initials on the default brand colour fail AA contrast (3.74:1)',
-    );
     await page.goto('/admin/queues');
     await waitForAppReady(page);
     const blocking = await runAxe(page);
@@ -42,10 +34,6 @@ test.describe('WCAG baseline (axe-core)', () => {
   test('operations/agents has no critical or serious violations', async ({
     demoAdminPage: page,
   }) => {
-    test.fixme(
-      true,
-      'Web #637: the avatar initials on the default brand colour fail AA contrast (3.74:1)',
-    );
     await page.goto('/operations/agents');
     await waitForAppReady(page);
     const blocking = await runAxe(page);
@@ -55,10 +43,6 @@ test.describe('WCAG baseline (axe-core)', () => {
   test('analytics/dashboard has no critical or serious violations', async ({
     demoAdminPage: page,
   }) => {
-    test.fixme(
-      true,
-      'Web #637: the avatar initials on the default brand colour fail AA contrast (3.74:1)',
-    );
     await page.goto('/analytics/dashboard');
     await waitForAppReady(page);
     const blocking = await runAxe(page);

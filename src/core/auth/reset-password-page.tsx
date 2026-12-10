@@ -214,7 +214,7 @@ export function ResetPasswordPage() {
 
           <Button
             type="submit"
-            className="w-full bg-brand text-brand-foreground hover:bg-brand/90"
+            className="w-full bg-brand text-brand-foreground hover:bg-brand-hover"
             disabled={!canSubmit}
             data-testid="reset-submit"
           >
