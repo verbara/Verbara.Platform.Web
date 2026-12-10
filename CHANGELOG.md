@@ -29,6 +29,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The contact history E2E test runs again and follows the living spec (contact-history-live-message-test).** Its
+  live-message step expected no `/history` read, but the spec has the console re-read `/history` for a live message,
+  whose frame carries the channel name instead of the text, so the bubble shows the stored text (#524). The step now
+  checks that the bubble shows the stored text, that no pending bubble remains, and that the message cost one or two
+  history reads; the `fixme` that named #640 is gone. No console code changes.
+
 - **Text on the default brand colour is readable (#637) (default-brand-text-contrast).** Without a tenant brand,
   text on the teal brand fill was white, 3.74:1, under the 4.5:1 WCAG AA minimum: the avatar initials in the rail on
   every page, the sign-in, password and MFA buttons, the error page button, the selected date-range preset and the
