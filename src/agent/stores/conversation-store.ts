@@ -9,6 +9,10 @@ import { useVoiceCallStore } from '@/core/stores/voice-call-store';
 import { useAgentAiStore } from '@/core/stores/agent-ai-store';
 import { senderOf } from '@/core/api/platform-message';
 import { refreshConversationHistory } from './history-refresh';
+import {
+  ENDED_CONVERSATION_STATES,
+  type ConversationState as ServerConversationState,
+} from '@/core/api/conversation-state';
 
 export interface Conversation {
   id: string;
@@ -428,17 +432,14 @@ const SERVER_STATE_TO_CLIENT: Record<string, Conversation['state'] | undefined> 
 };
 
 /**
- * Server states that take the conversation OUT of the agent's working set. Escalated/Resolved are
- * not "live" agent states (the agent loses ownership: Active→Escalated→Queued, Active→Resolved); the
- * terminal closed/merged/spam states likewise. Dropping them keeps the inbox filters correct (a raw
- * cast of an unmapped name would store a state no filter matches — review finding #16).
+ * Server states that take the conversation OUT of the agent's working set: every state in which the
+ * conversation has ended, plus Escalated, which is not "live" for the agent either (the agent loses
+ * ownership: Active→Escalated→Queued) even though the conversation itself goes on. Dropping them
+ * keeps the inbox filters correct (a raw cast of an unmapped name would store a state no filter
+ * matches — review finding #16).
  */
-const TERMINAL_SERVER_STATES = new Set([
-  'Resolved',
-  'Closed',
-  'Abandoned',
-  'Merged',
-  'Spam',
+const TERMINAL_SERVER_STATES: ReadonlySet<string> = new Set<ServerConversationState>([
+  ...ENDED_CONVERSATION_STATES,
   'Escalated',
 ]);
 

@@ -30,7 +30,10 @@ import {
   type ComplianceRuleSummaryDto,
 } from '@/core/api/hooks/use-analytics';
 import { AnalysisUnavailable } from '@/analytics/shared/analysis-unavailable';
-import type { ConversationStateChangedPayload } from '@/core/api/hooks/use-conversation-state-stream';
+import {
+  isConversationEnded,
+  type ConversationStateChangedPayload,
+} from '@/core/api/conversation-state';
 import { useFormatDate } from '@/core/i18n/use-format';
 import { PageSkeleton } from '@/core/ui/page-skeleton';
 
@@ -463,14 +466,15 @@ export default function SpeechAnalyticsPage() {
   // read says so, no tab and no tab query.
   const surfaces = useQaSurfaces();
 
-  // Option B: page-level invalidation on conversation ended
+  // A conversation that ends is new post-call analysis input: refetch the page's results. Platform
+  // sends enum names (`Closed`, `Abandoned`, …); the typed set keeps an invented literal from compiling.
   useEffect(() => {
     if (connectionState !== 'connected') return;
 
     const unsubscribe = onHubEvent<ConversationStateChangedPayload>(
       'OnConversationStateChanged',
       (evt) => {
-        if (evt.newState === 'ended') {
+        if (isConversationEnded(evt.newState)) {
           void qc.invalidateQueries({ queryKey: ['call-analytics'] });
         }
       },

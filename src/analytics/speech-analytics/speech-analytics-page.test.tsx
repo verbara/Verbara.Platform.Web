@@ -54,12 +54,18 @@ import {
 import noSource from '@/core/api/hooks/__fixtures__/qa-availability.v1.json';
 import available from '@/core/api/hooks/__fixtures__/qa-availability.available.v1.json';
 import notLicensed from '@/core/api/hooks/__fixtures__/qa-availability.not-licensed.v1.json';
+import { onHubEvent } from '@/core/realtime';
+import type {
+  ConversationState,
+  ConversationStateChangedPayload,
+} from '@/core/api/conversation-state';
 import SpeechAnalyticsPage from './speech-analytics-page';
 
 const mockUseTopicTrends = useTopicTrends as ReturnType<typeof vi.fn>;
 const mockUseSentimentTrends = useSentimentTrends as ReturnType<typeof vi.fn>;
 const mockUseComplianceSummary = useComplianceSummary as ReturnType<typeof vi.fn>;
 const mockUseQaSurfaces = useQaSurfaces as ReturnType<typeof vi.fn>;
+const mockOnHubEvent = onHubEvent as ReturnType<typeof vi.fn>;
 
 // The page follows the availability read.
 function availability(body: unknown) {
@@ -256,5 +262,66 @@ describe('SpeechAnalyticsPage', () => {
     expect(screen.queryByTestId('sentiment-unsupported')).toBeNull();
     expect(screen.queryByTestId('sentiment-tab')).toBeNull();
     expect(mockUseSentimentTrends).not.toHaveBeenCalled();
+  });
+
+  // Web #641: Platform sends enum names, so the page refetches its results when a conversation
+  // reaches an ended state (`Closed`, …) and not on a state in which the conversation goes on.
+  describe('conversation state frames', () => {
+    function renderSubscribed() {
+      let handler: ((payload: ConversationStateChangedPayload) => void) | undefined;
+      mockOnHubEvent.mockImplementation(
+        (method: string, h: (payload: ConversationStateChangedPayload) => void) => {
+          if (method === 'OnConversationStateChanged') handler = h;
+          return vi.fn();
+        },
+      );
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidate = vi.spyOn(qc, 'invalidateQueries');
+      render(
+        <QueryClientProvider client={qc}>
+          <SpeechAnalyticsPage />
+        </QueryClientProvider>,
+      );
+      expect(handler).toBeDefined();
+      const send = (previousState: ConversationState, newState: ConversationState) =>
+        handler?.({
+          conversationId: 'conv-1',
+          previousState,
+          newState,
+          changedAt: '2026-12-10T00:00:00Z',
+          tenantId: 'demo',
+        });
+      return { invalidate, send };
+    }
+
+    it('InvalidatesCallAnalytics_WhenAConversationIsClosed', () => {
+      const { invalidate, send } = renderSubscribed();
+
+      send('WrapUp', 'Closed');
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['call-analytics'] });
+    });
+
+    it.each<ConversationState>(['Abandoned', 'Resolved', 'Merged', 'Spam'])(
+      'InvalidatesCallAnalytics_WhenAConversationEndsAs_%s',
+      (state) => {
+        const { invalidate, send } = renderSubscribed();
+
+        send('Active', state);
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['call-analytics'] });
+      },
+    );
+
+    it.each<ConversationState>(['Active', 'WrapUp', 'Escalated', 'Queued'])(
+      'DoesNotInvalidateCallAnalytics_WhenTheConversationGoesOnAs_%s',
+      (state) => {
+        const { invalidate, send } = renderSubscribed();
+
+        send('Offered', state);
+
+        expect(invalidate).not.toHaveBeenCalled();
+      },
+    );
   });
 });

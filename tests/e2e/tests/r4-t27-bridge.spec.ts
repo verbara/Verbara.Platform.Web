@@ -66,10 +66,6 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
     !SHOULD_RUN,
     'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform + Pro SignalR + demo seed)',
   );
-  base.fixme(
-    true,
-    "Web #641: the page refetches on a state 'ended' that Platform never sends (it sends Closed)",
-  );
 
   base(
     'conversation close invalidates ["call-analytics"] within 500ms',
@@ -95,9 +91,9 @@ base.describe('R4 T27 bridge (conversation close → call-analytics invalidation
         routed = await activateForAgent(admin, agentApi, visitor, agent.agentId);
 
         // Race the refetch promise BEFORE issuing the close so we never miss
-        // the event. The page subscribes to OnConversationStateChanged and on
-        // newState === "ended" invalidates ["call-analytics"], which causes
-        // the active topics/sentiment/compliance hooks to refetch.
+        // the event. The page subscribes to OnConversationStateChanged and,
+        // when the conversation ends (Platform sends Closed for this close),
+        // invalidates ["call-analytics"], which refetches the active tab's query.
         const refetchPromise = page.waitForRequest(
           (req) => req.url().includes('/api/v1/call-analytics/') && req.method() === 'GET',
           { timeout: 500 },
