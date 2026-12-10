@@ -25,7 +25,9 @@ import { API_BASE } from '../../helpers/credentials';
  *  2. Offered is the only member of the queue, so the worker offers it that second conversation. Its
  *     History tab takes the contact id from `GET /conversations/{id}` (W14) and answers with the
  *     `read-refusal` element, since an offer does not grant the contact's list (host Q3). A visitor
- *     message sent after the offer still reaches the offered card live (host Q2, D17).
+ *     message sent after the offer still reaches the offered card live (host Q2, D17). The frame
+ *     carries no text, so the console re-reads the conversation's history and the bubble shows the
+ *     stored text.
  *  3. A reassign gives the open conversation to Former, and another gives it to Holder. Former owned
  *     both of the contact's conversations and holds neither now, so its History tab is refused too.
  *  4. Holder never owned the closed conversation: it reads it only because it holds the contact's
@@ -156,7 +158,6 @@ test.describe('Contact history by assignment (full stack)', () => {
     demoApiContext,
     playwright,
   }) => {
-    test.fixme(true, 'Web #640: a live message on an offered conversation reads its history again');
     test.setTimeout(TEST_BUDGET);
 
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -253,7 +254,9 @@ test.describe('Contact history by assignment (full stack)', () => {
       await expect(offeredRefusal).toHaveAttribute('data-refusal', 'not-readable');
       await expect(offeredPage.getByTestId('history-list')).toHaveCount(0);
 
-      // A second visitor message after the offer arrives by the stream, not by another read.
+      // A second visitor message after the offer arrives by the stream as a pending row. The frame
+      // carries no text, so the console re-reads this conversation's history (coalesced: one read, at
+      // most one more) and the row shows the stored text.
       const readsBeforeLive = historyReads.length;
       const liveText = `live while offered ${stamp}`;
       await visitorSays(demoApiContext, visitor, liveText);
@@ -270,12 +273,26 @@ test.describe('Contact history by assignment (full stack)', () => {
           { message: 'the live message is stored', timeout: LIST_TIMEOUT },
         )
         .not.toBe('');
-      await expect(
-        offeredPage.locator(`[data-testid="message-bubble"][data-message-id="${liveMessage}"]`),
-      ).toBeVisible({ timeout: LIST_TIMEOUT });
-      expect(historyReads.length, 'the live message took no read of the history').toBe(
-        readsBeforeLive,
+      const liveBubble = offeredPage.locator(
+        `[data-testid="message-bubble"][data-message-id="${liveMessage}"]`,
       );
+      await expect(liveBubble.getByText(liveText, { exact: true })).toBeVisible({
+        timeout: LIST_TIMEOUT,
+      });
+      await expect(liveBubble).not.toHaveAttribute('data-msg-pending');
+      await expect(
+        offeredPage.locator('[data-testid="message-bubble"][data-msg-pending]'),
+      ).toHaveCount(0);
+      // Counted only once the stored text shows: the read starts after the pending row renders.
+      const liveReads = historyReads.length - readsBeforeLive;
+      expect(
+        liveReads,
+        'the live message took at least one read of the history',
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        liveReads,
+        'the live message took at most two reads of the history',
+      ).toBeLessThanOrEqual(2);
 
       // ── A former owner of both conversations, holding neither: refused ──────────────────────
       await expect(async () => {
