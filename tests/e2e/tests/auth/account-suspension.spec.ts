@@ -12,9 +12,9 @@ import { API_BASE } from '../../helpers/credentials';
  * drives the status through the console, and a throwaway Supervisor holds a live console with the
  * realtime hub and the SSE stream open.
  *
- * Requires the full lab stack (Platform >= v2.24.0 from `docker/docker-compose.full.yml`) with two
- * additions to `platform-api` that the shipped compose file lacks; the change carries them as a
- * local override (`lab/docker-compose.backplane.override.yml`):
+ * Requires the full stack (Platform >= v2.45.0 `docker/docker-compose.full.yml`, which gives
+ * `platform-api` the Redis backplane and the shared JWT key pool; earlier releases need
+ * `tests/e2e/stack/docker-compose.e2e.yml` from before #649):
  *  - the Redis push backplane (`ConnectionStrings__Redis`). Without it a revocation never reaches
  *    the hub, the console is never signed out, and this spec fails at the hub-close step;
  *  - the shared JWT key pool in Identity Redis. Without it Realtime refuses every negotiate (401),

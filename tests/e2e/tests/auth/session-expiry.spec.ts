@@ -35,9 +35,10 @@ import { API_BASE, DEMO_ADMIN } from '../../helpers/credentials';
  * printed and attached as `expiry-timeline`, with tokens reduced to fingerprints.
  *
  * Opt-in twice over, because of the wall-clock cost:
- *  - `E2E_FULL_STACK=true`: the full lab stack (Platform's `docker/docker-compose.full.yml`) with the
- *    change's local override `lab/docker-compose.backplane.override.yml`. Its shared-JWT-key-pool
- *    lines are what let any hub connect at all (without them every negotiate answers 401);
+ *  - `E2E_FULL_STACK=true`: the full stack (Platform >= v2.45.0 `docker/docker-compose.full.yml`,
+ *    which gives `platform-api` the Redis backplane and the shared JWT key pool; earlier releases
+ *    need `tests/e2e/stack/docker-compose.e2e.yml` from before #649). Without the shared key pool
+ *    every negotiate answers 401 and no hub connects;
  *  - `E2E_TOKEN_EXPIRY=true`: accept a ~17-minute test.
  *
  * Run with `E2E_FULL_STACK=true E2E_TOKEN_EXPIRY=true npm run e2e -- auth/session-expiry.spec.ts`.

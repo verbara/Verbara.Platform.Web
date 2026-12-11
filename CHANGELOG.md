@@ -12,8 +12,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **The E2E stack runs Platform v2.45.0 without its identity-key overrides (#649).** `PLATFORM_VERSION` moves to
-  v2.45.0, whose `docker/docker-compose.full.yml` gives the Api the Redis backplane, the shared signing-key pool and
-  one key prefix for both hosts, so `tests/e2e/stack/docker-compose.e2e.yml` no longer sets
+  v2.45.0, whose `docker/docker-compose.full.yml` gives the Api the Redis backplane, the shared signing-key pool, and
+  both hosts default to one key prefix, so `tests/e2e/stack/docker-compose.e2e.yml` no longer sets
   `ConnectionStrings__Redis`, `ConnectionStrings__IdentityRedis`, `Identity__JwtKeyRotation__UseRotationPool` or the
   Api's Redis dependency, nor realtime's `Identity__Redis__KeyPrefix`. The API types are regenerated from the v2.45.0
   document.
