@@ -41,7 +41,7 @@ permissions:
   pull-requests: read
 
 env:
-  PLATFORM_VERSION: v2.44.0
+  PLATFORM_VERSION: v2.45.0
 
 # Labeling the same PR `e2e` again replaces the run still going. The label is part of the group:
 # every other label also starts this workflow (its job then skips), and must not cancel the run.

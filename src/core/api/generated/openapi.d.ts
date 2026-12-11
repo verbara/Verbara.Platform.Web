@@ -1881,6 +1881,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v{version}/roster/agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          search?: string;
+          page?: number;
+          pageSize?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PagedResultOfAgentRosterItemDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TenantTypeMismatchProblem'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v{version}/conversations/{id}/voice-transfer': {
     parameters: {
       query?: never;
@@ -18162,6 +18217,22 @@ export interface components {
       allowedChannels: null | string[];
       source: string;
     };
+    /**
+     * @description supervisors-read-the-agent-roster (design D2) — one agent of `GET /api/v1/roster/agents`: the monitoring fields
+     *     only. AgentState AgentRosterItemDto.State is written PascalCase, as TransferTargetAgentDto writes it. The three nullable
+     *     members are always written, as an explicit null when unset (`JsonIgnoreCondition.Never`), because both of the
+     *     host's serializers omit nulls and the contract promises seven members.
+     */
+    AgentRosterItemDto: {
+      id: string;
+      displayName: string;
+      state: components['schemas']['AgentState'];
+      /** Format: date-time */
+      stateChangedAt: null | string;
+      teamId: null | string;
+      teamName: null | string;
+      canAcceptWork: boolean;
+    };
     AgentSkillDto: {
       agentId: string;
       skillName: string;
@@ -18277,12 +18348,8 @@ export interface components {
        *         a separate column to leave room for the future split.
        */
       status: string;
-      /**
-       * @description Before snapshot for mutation events. `null` when not a mutation
-       *         or when the storage layer doesn't persist before/after (legacy Postgres rows).
-       */
-      before?: unknown;
-      after?: unknown;
+      before?: null | components['schemas']['JsonElement'];
+      after?: null | components['schemas']['JsonElement'];
       metadata?: null | {
         [key: string]: string;
       };
@@ -19967,6 +20034,7 @@ export interface components {
       entries: components['schemas']['IpAllowlistEntryDto'][];
     };
     JsonDocument: unknown;
+    JsonElement: unknown;
     KeywordRuleDto: {
       ruleId: string;
       keyword: string;
@@ -20484,6 +20552,19 @@ export interface components {
     };
     PagedResultOfAdminAgentResponseDto: {
       items: components['schemas']['AdminAgentResponseDto'][];
+      /** Format: int32 */
+      totalCount: number;
+      /** Format: int32 */
+      page: number;
+      /** Format: int32 */
+      pageSize: number;
+      /** Format: int32 */
+      totalPages?: number;
+      hasNextPage?: boolean;
+      hasPreviousPage?: boolean;
+    };
+    PagedResultOfAgentRosterItemDto: {
+      items: components['schemas']['AgentRosterItemDto'][];
       /** Format: int32 */
       totalCount: number;
       /** Format: int32 */
@@ -21625,6 +21706,28 @@ export interface components {
      * @enum {unknown}
      */
     TenantType: 'Platform' | 'Partner' | 'Customer';
+    /**
+     * @description RFC 7807 ProblemDetails-shaped error returned by
+     *     RouteGroupBuilder TenantTypeGateExtensions.RequireOperationalTenant(RouteGroupBuilder group) when an
+     *     operational endpoint is invoked on a non-Customer tenant.
+     */
+    TenantTypeMismatchProblem: {
+      /** @description Stable error type URI for clients to switch on. */
+      type: string;
+      /** @description Short human-readable summary. */
+      title: string;
+      /**
+       * Format: int32
+       * @description HTTP status code (always 409 for this problem).
+       */
+      status: number;
+      /** @description Operator-actionable explanation including remediation. */
+      detail: string;
+      /** @description The caller tenant's type as the discriminator name. */
+      tenantType: string;
+      /** @description Always `"Customer"`; explicit for clients that key on it. */
+      expectedType: string;
+    };
     /**
      * @description "Test connection" request (P2c.1, `POST /admin/ai/llm-config/test`). When all fields are
      *     `null` the SAVED config is probed; otherwise a DRAFT config is built from the
