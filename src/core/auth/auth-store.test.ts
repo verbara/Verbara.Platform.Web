@@ -536,7 +536,7 @@ describe('AuthStore tenant type and audit access', () => {
     ['partner', false],
     ['customer', false],
     [null, false],
-  ] as const)('isHostTenant_ShouldBe%s_WhenNotImpersonating (%s)', (type, expected) => {
+  ] as const)('isHostTenant_ShouldReturnExpected_WhenTheTypeIs%s (%s)', (type, expected) => {
     signIn(type, [...BOTH, 'platform:tenant:manage']);
     expect(isHostTenant(useAuthStore.getState())).toBe(expected);
   });
