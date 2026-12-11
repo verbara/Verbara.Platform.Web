@@ -50,6 +50,9 @@ const channelIcons: Record<string, LucideIcon> = {
   Voice: Phone,
 };
 
+/** The reassign menu has no search, so it reads the largest first page the routes serve (design D11). */
+const REASSIGN_PAGE_SIZE = 200;
+
 interface ReassignMenuProps {
   readonly conversationId: string;
 }
@@ -58,8 +61,8 @@ function ReassignMenu({ conversationId }: ReassignMenuProps) {
   const { t } = useTranslation('operations');
   // The transfer targets, not the admin lists (design D11): a supervisor may read these, and the
   // reassign handler applies the same ownable-target rule, so every agent listed is one it accepts.
-  const { data: queues = [] } = useTransferTargetQueues('', true);
-  const { data: agents = [] } = useTransferTargetAgents('', true);
+  const { data: queues = [] } = useTransferTargetQueues('', true, REASSIGN_PAGE_SIZE);
+  const { data: agents = [] } = useTransferTargetAgents('', true, REASSIGN_PAGE_SIZE);
   const reassign = useReassignConversation();
 
   const assignableAgents = agents.filter((a) => a.state !== 'Offline');

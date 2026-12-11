@@ -23,6 +23,7 @@ let invalidateQueries: ReturnType<typeof vi.spyOn>;
 let stuckData: StuckConversation[] = [];
 let targetQueues: TargetQueue[];
 let targetAgents: TargetAgent[];
+let pageSizes: Record<string, string | null>;
 let requests: string[];
 
 vi.mock('@/core/api/hooks/use-supervisor', () => ({
@@ -42,12 +43,17 @@ afterEach(() => server.resetHandlers());
 
 beforeEach(() => {
   requests = [];
+  pageSizes = {};
   targetQueues = [{ id: 'q-1', name: 'Support' }];
   targetAgents = [
     { id: 'a-1', displayName: 'Alice', state: 'Available', canAcceptWork: true },
     { id: 'a-off', displayName: 'Bob', state: 'Offline', canAcceptWork: false },
   ];
-  const record = (request: Request) => requests.push(new URL(request.url).pathname);
+  const record = (request: Request) => {
+    const url = new URL(request.url);
+    requests.push(url.pathname);
+    pageSizes[url.pathname] = url.searchParams.get('pageSize');
+  };
   server.use(
     http.get('/api/v1/transfer-targets/queues', ({ request }) => {
       record(request);
@@ -192,6 +198,16 @@ describe('StuckWorkTab', () => {
     expect(requests).toContain('/api/v1/transfer-targets/queues');
     expect(requests).toContain('/api/v1/transfer-targets/agents');
     expect(requests.filter((p) => p.startsWith('/api/v1/admin/'))).toEqual([]);
+  });
+
+  it('StuckWorkTab_ShouldReadTheFirstTwoHundredTargets_WhenTheMenuOpens', async () => {
+    stuckData = [makeStuck({ conversationId: 'conv-1' })];
+    render(<StuckWorkTab />);
+    fireEvent.click(screen.getByTestId('reassign-trigger-conv-1'));
+
+    await screen.findByTestId('reassign-agent-a-1');
+    expect(pageSizes['/api/v1/transfer-targets/queues']).toBe('200');
+    expect(pageSizes['/api/v1/transfer-targets/agents']).toBe('200');
   });
 
   it('StuckWorkTab_ShouldRenderVoiceActions_WhenVoiceChannel', () => {
