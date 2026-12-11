@@ -101,7 +101,7 @@ export default function AuditPage() {
   const [applied, setApplied] = useState<FilterState>(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
 
-  const { data, isFetching } = useAuditSearch({
+  const { data, isFetching, isError } = useAuditSearch({
     action: applied.action || undefined,
     entityType: applied.entityType || undefined,
     performedBy: applied.performedBy || undefined,
@@ -217,8 +217,16 @@ export default function AuditPage() {
         </div>
       </div>
 
-      {/* Results */}
-      {items.length === 0 && !isFetching ? (
+      {/* Results: a failed read (a refusal or a network failure) is never shown as "no entries". */}
+      {isError ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/5 py-12 text-center text-sm text-destructive"
+          data-testid="audit-log-error"
+        >
+          {t('admin:audit.error')}
+        </div>
+      ) : items.length === 0 && !isFetching ? (
         <EmptyState icon={FileSearch} message={t('admin:audit.empty')} />
       ) : (
         <div className="space-y-3">

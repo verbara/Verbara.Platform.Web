@@ -10,7 +10,7 @@ interface AuditTimelineProps {
 }
 
 export function AuditTimeline({ entityType, entityId }: AuditTimelineProps) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { formatTimeShort } = useFormatDate();
   const monthDayFmt = new Intl.DateTimeFormat(i18n.language, {
     month: 'short',
@@ -20,7 +20,7 @@ export function AuditTimeline({ entityType, entityId }: AuditTimelineProps) {
     const d = new Date(iso);
     return monthDayFmt.format(d) + ', ' + formatTimeShort(d);
   };
-  const { data: entries = [], isLoading } = useEntityHistory(entityType, entityId);
+  const { data: entries = [], isLoading, isError } = useEntityHistory(entityType, entityId);
 
   if (isLoading) {
     return (
@@ -29,6 +29,15 @@ export function AuditTimeline({ entityType, entityId }: AuditTimelineProps) {
         <Skeleton className="h-4 w-1/2" />
         <Skeleton className="h-4 w-2/3" />
       </div>
+    );
+  }
+
+  // A refused or failed read is an error, never "no history" (change tenants-read-their-own-audit).
+  if (isError) {
+    return (
+      <p role="alert" className="py-4 text-sm text-destructive" data-testid="audit-timeline-error">
+        {t('common:audit-timeline.error')}
+      </p>
     );
   }
 

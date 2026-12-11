@@ -19,6 +19,8 @@ interface LoginResponse {
   features?: Record<string, boolean>;
   /** Per-tenant idle-logout threshold; carried through `completeLogin` so MFA logins honor it. */
   sessionIdleTimeoutMinutes?: number;
+  /** The type of the user's own tenant, carried through `completeLogin` (design D5). */
+  tenantType?: string;
 }
 
 interface MfaVerifyProps {

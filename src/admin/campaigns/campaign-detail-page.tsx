@@ -33,6 +33,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { ConfirmDialog } from '@/core/ui/confirm-dialog';
 import { ConfirmDeleteDialog } from '@/core/ui/confirm-delete-dialog';
 import { PermissionGuard } from '@/core/auth/permission-guard';
+import { AuditAccessGuard } from '@/core/auth/audit-access-guard';
 import { PermissionButton } from '@/core/ui/permission-button';
 import { AuditTimeline } from '@/core/ui/audit-timeline';
 import {
@@ -919,15 +920,15 @@ export default function CampaignDetailPage() {
         )}
       </div>
 
-      {/* History */}
-      <PermissionGuard requires="system:audit:view">
+      {/* History: offered only where Platform answers the read (design D5). */}
+      <AuditAccessGuard>
         <div className="rounded-lg border bg-card p-6">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t('admin:campaigns.detail.history')}
           </p>
           <AuditTimeline entityType="campaign" entityId={String(campaignIdNum)} />
         </div>
-      </PermissionGuard>
+      </AuditAccessGuard>
 
       {/* Stop confirmation dialog */}
       <ConfirmDialog

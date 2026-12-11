@@ -70,3 +70,52 @@ describe('refreshAccessToken permission handling', () => {
     ]);
   });
 });
+
+// Change `tenants-read-their-own-audit`, spec `session-tenant-type` "The refresh response SHALL
+// report the caller's tenant type" and design D5: a reported type is stored, an omitted one keeps
+// the stored value (as `permissions` does).
+describe('refreshAccessToken tenant type handling', () => {
+  function refreshWithType(tenantType: string | undefined) {
+    return http.post('/api/v1/auth/refresh', () =>
+      HttpResponse.json({
+        accessToken: 'refreshed-token',
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        ...(tenantType === undefined ? {} : { tenantType }),
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    useAuthStore.getState().logout();
+    useAuthStore
+      .getState()
+      .setAuth(
+        'old-token',
+        Date.now() - 1000,
+        A_USER,
+        'tenant-1',
+        ['users:user:view'],
+        {},
+        null,
+        null,
+      );
+  });
+
+  it('should_LearnTheTenantType_WhenAnOidcSessionRefreshes', async () => {
+    expect(useAuthStore.getState().tenantType).toBeNull();
+    server.use(refreshWithType('customer'));
+
+    await expect(refreshAccessToken()).resolves.toBe(true);
+
+    expect(useAuthStore.getState().tenantType).toBe('customer');
+  });
+
+  it('should_KeepTheStoredTenantType_WhenTheServerOmitsIt', async () => {
+    useAuthStore.setState({ tenantType: 'platform' });
+    server.use(refreshWithType(undefined));
+
+    await expect(refreshAccessToken()).resolves.toBe(true);
+
+    expect(useAuthStore.getState().tenantType).toBe('platform');
+  });
+});

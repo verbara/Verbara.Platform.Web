@@ -38,6 +38,7 @@
   },
   "audit-trail-mini": {
     "no-events": "Ainda não há eventos de auditoria.",
+    "error": "Não foi possível carregar o histórico.",
     "loading": "Carregando eventos..."
   },
   "actions": {
@@ -496,7 +497,9 @@
       "deleted": "Usuário excluído"
     },
     "audit": {
-      "exportDownloaded": "Exportação de auditoria baixada"
+      "exportDownloaded": "Exportação de auditoria baixada",
+      "exportRefused": "A exportação de auditoria falhou (HTTP {{status}}). Nenhum arquivo foi baixado.",
+      "exportInterrupted": "A exportação de auditoria foi interrompida. Nenhum arquivo foi baixado."
     },
     "conversations": {
       "accepted": "Conversa aceita",
@@ -801,5 +804,8 @@
         "mpeg4": "Vídeo MPEG-4"
       }
     }
+  },
+  "audit-timeline": {
+    "error": "Não foi possível carregar o histórico."
   }
 }

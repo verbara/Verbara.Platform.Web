@@ -33,7 +33,7 @@ import {
 import { PageHeader } from '@/core/ui/page-header';
 import { DataTable } from '@/core/ui/data-table';
 import { useFormatDate } from '@/core/i18n/use-format';
-import { useAuthStore } from '@/core/auth/auth-store';
+import { useAuditAccess, useIsHostTenant } from '@/core/auth/auth-store';
 import { useAuditEvents, type AuditEventDto, type AuditEventsFilter } from './use-audit-events';
 import { useAuditExport, type AuditExportFormat } from './use-audit-export';
 
@@ -109,8 +109,11 @@ function safeStringify(value: unknown): string {
 export default function AuditViewerPage() {
   const { t } = useTranslation(['admin']);
   const { formatDate, formatRelative } = useFormatDate();
-  const isPlatformAdmin = useAuthStore((s) => s.permissions.includes('platform:tenant:manage'));
-  const canExport = useAuthStore((s) => s.permissions.includes('system:audit:export'));
+  // The cross-tenant filter is the host's alone, decided from the session's tenant type, never from
+  // a permission every tenant's administrator holds; Export follows the session's audit access, which
+  // an impersonation narrows (change tenants-read-their-own-audit, design D5).
+  const showTenantFilter = useIsHostTenant();
+  const { canExport } = useAuditAccess();
 
   const [draft, setDraft] = useState<DraftFilters>(EMPTY_DRAFT);
   const [applied, setApplied] = useState<DraftFilters>(EMPTY_DRAFT);
@@ -118,7 +121,7 @@ export default function AuditViewerPage() {
   const [selected, setSelected] = useState<AuditEventDto | null>(null);
 
   const filter = useMemo(() => draftToFilter(applied, page), [applied, page]);
-  const { data, isFetching } = useAuditEvents(filter);
+  const { data, isFetching, isError } = useAuditEvents(filter);
   const exportMutation = useAuditExport();
 
   const events = data?.data?.items ?? [];
@@ -391,7 +394,7 @@ export default function AuditViewerPage() {
               onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))}
             />
           </div>
-          {isPlatformAdmin && (
+          {showTenantFilter && (
             <div className="space-y-1.5">
               <Label htmlFor="audit-filter-tenant">
                 {t('admin:security_admin.audit.filters.tenant')}
@@ -429,8 +432,16 @@ export default function AuditViewerPage() {
         </div>
       </div>
 
-      {/* Results */}
-      {events.length === 0 && !isFetching ? (
+      {/* Results: a failed read (a refusal or a network failure) is never shown as "no events". */}
+      {isError ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/5 py-12 text-center text-sm text-destructive"
+          data-testid="audit-viewer-error"
+        >
+          {t('admin:security_admin.audit.error')}
+        </div>
+      ) : events.length === 0 && !isFetching ? (
         <div
           className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground"
           data-testid="audit-viewer-empty"

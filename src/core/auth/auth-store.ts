@@ -31,11 +31,23 @@ export interface ImpersonationState {
   readOnly: boolean;
 }
 
+/**
+ * The type of the signed-in user's own tenant, as Platform reports it in the sign-in, MFA-verify and
+ * refresh responses (`tenantType`, lowercase). `null` when unknown: an OIDC sign-in, or a Platform
+ * that does not report it. Unknown is never treated as the host (fail closed).
+ */
+export type TenantType = 'platform' | 'partner' | 'customer';
+
 interface AuthState {
   accessToken: string | null;
   tokenExpiry: number | null;
   user: UserProfile | null;
   tenantId: string | null;
+  /**
+   * The operator's own tenant type (see {@link TenantType}), `null` when unknown. An impersonation
+   * never changes it: the console applies no refresh while one is active, so it stays the operator's.
+   */
+  tenantType: TenantType | null;
   permissions: string[];
   features: Features;
   rememberMe: boolean;
@@ -56,6 +68,7 @@ interface AuthState {
     permissions: string[],
     features: Features,
     sessionIdleTimeoutMinutes?: number | null,
+    tenantType?: string | null,
   ) => void;
   setMfaPending: (mfaToken: string, email: string, tenantId?: string | null) => void;
   clearMfaPending: () => void;
@@ -85,7 +98,13 @@ interface AuthState {
  */
 export type PersistedAuthState = Pick<
   AuthState,
-  'user' | 'tenantId' | 'permissions' | 'features' | 'rememberMe' | 'sessionIdleTimeoutMinutes'
+  | 'user'
+  | 'tenantId'
+  | 'tenantType'
+  | 'permissions'
+  | 'features'
+  | 'rememberMe'
+  | 'sessionIdleTimeoutMinutes'
 >;
 
 /** Bumped to 1 when credentials stopped being persisted, so {@link LEGACY_SECRET_KEYS} get stripped. */
@@ -99,6 +118,10 @@ const LEGACY_SECRET_KEYS = [
   'impersonation',
 ] as const satisfies readonly (keyof AuthState)[];
 
+function toTenantType(value: string | null): TenantType | null {
+  return value === 'platform' || value === 'partner' || value === 'customer' ? value : null;
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -106,6 +129,7 @@ export const useAuthStore = create<AuthState>()(
       tokenExpiry: null,
       user: null,
       tenantId: null,
+      tenantType: null,
       permissions: [],
       features: {},
       rememberMe: false,
@@ -121,6 +145,7 @@ export const useAuthStore = create<AuthState>()(
         permissions,
         features,
         sessionIdleTimeoutMinutes,
+        tenantType,
       ) => {
         const previousUser = get().user;
         set((state) => ({
@@ -138,6 +163,9 @@ export const useAuthStore = create<AuthState>()(
             sessionIdleTimeoutMinutes === undefined
               ? state.sessionIdleTimeoutMinutes
               : sessionIdleTimeoutMinutes,
+          // Same rule: `undefined` (a refresh that omits the member) keeps the stored type; `null` or an
+          // unrecognised value (a sign-in that does not report it) makes it unknown.
+          tenantType: tenantType === undefined ? state.tenantType : toTenantType(tenantType),
         }));
         // A sign-in can follow a session that never signed out: `AuthGuard` sends a failed restore to the
         // sign-in page with the user still held. A different user id clears the session work, as `logout`
@@ -162,6 +190,7 @@ export const useAuthStore = create<AuthState>()(
           tokenExpiry: null,
           user: null,
           tenantId: null,
+          tenantType: null,
           permissions: [],
           features: {},
           mfaPending: null,
@@ -237,6 +266,7 @@ export const useAuthStore = create<AuthState>()(
         tenantId: state.impersonation?.active
           ? state.impersonation.originalTenantId
           : state.tenantId,
+        tenantType: state.tenantType,
         permissions: state.permissions,
         features: state.features,
         rememberMe: state.rememberMe,
@@ -257,3 +287,48 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+type SessionFacts = Pick<AuthState, 'tenantType' | 'impersonation' | 'permissions'>;
+
+/**
+ * Whether the session is the host's own (design D5): the operator's tenant is `platform` and no
+ * impersonation is active. Unknown is not the host. Decides the audit viewer's tenant filter.
+ */
+export function isHostTenant(state: Pick<SessionFacts, 'tenantType' | 'impersonation'>): boolean {
+  return state.tenantType === 'platform' && state.impersonation?.active !== true;
+}
+
+/** What the console offers of the audit surfaces in this session (design D5). */
+export interface AuditAccess {
+  /** The audit viewer, the legacy Audit Log, the "Auth events" page and the History panels. */
+  readonly canView: boolean;
+  /** Export from the audit viewer. */
+  readonly canExport: boolean;
+}
+
+/**
+ * The audit affordances of a session (design D5, owner ruling (b)). Outside an impersonation the
+ * operator's permissions decide. During one, the console's permissions are still the operator's,
+ * while Platform decides from the impersonation token: a host operator keeps the viewer, and Export
+ * only in a full impersonation; any other operator (a Partner, or a type still unknown) gets none.
+ */
+export function auditAccess(state: SessionFacts): AuditAccess {
+  const canView = state.permissions.includes('system:audit:view');
+  const canExport = state.permissions.includes('system:audit:export');
+  const imp = state.impersonation;
+  if (imp?.active !== true) return { canView, canExport };
+  if (state.tenantType !== 'platform') return { canView: false, canExport: false };
+  return { canView, canExport: canExport && !imp.readOnly };
+}
+
+/** {@link isHostTenant} of the live session, for components. */
+export function useIsHostTenant(): boolean {
+  return useAuthStore((s) => isHostTenant(s));
+}
+
+/** {@link auditAccess} of the live session, for components (two primitives, so no new object per read). */
+export function useAuditAccess(): AuditAccess {
+  const canView = useAuthStore((s) => auditAccess(s).canView);
+  const canExport = useAuthStore((s) => auditAccess(s).canExport);
+  return { canView, canExport };
+}

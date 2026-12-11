@@ -37,6 +37,8 @@ vi.mock('@/core/auth/auth-store', () => {
   };
   return {
     useAuthStore: <T,>(selector: (s: typeof stub) => T) => selector(stub),
+    useAuditAccess: () => ({ canView: true, canExport: true }),
+    useIsHostTenant: () => true,
   };
 });
 

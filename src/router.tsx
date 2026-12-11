@@ -6,6 +6,7 @@ import { LoginPage } from '@/core/auth/login-page';
 import { ForgotPasswordPage } from '@/core/auth/forgot-password-page';
 import { ResetPasswordPage } from '@/core/auth/reset-password-page';
 import { PermissionGuard } from '@/core/auth/permission-guard';
+import { AuditAccessGuard } from '@/core/auth/audit-access-guard';
 import UnauthorizedPage from '@/pages/unauthorized';
 import { AgentIndexPrompt } from '@/pages/agent/agent-index-prompt';
 import { RouteErrorBoundary } from '@/core/ui/route-error-boundary';
@@ -584,11 +585,11 @@ export const router = createBrowserRouter([
           {
             path: 'audit',
             element: (
-              <PermissionGuard requires="system:audit:view" redirect>
+              <AuditAccessGuard redirect>
                 <LazyLoad>
                   <AuditPage />
                 </LazyLoad>
-              </PermissionGuard>
+              </AuditAccessGuard>
             ),
           },
           {
@@ -787,11 +788,11 @@ export const router = createBrowserRouter([
           {
             path: 'security/audit',
             element: (
-              <PermissionGuard requires="system:audit:view" redirect>
+              <AuditAccessGuard redirect>
                 <LazyLoad>
                   <AuditViewerPage />
                 </LazyLoad>
-              </PermissionGuard>
+              </AuditAccessGuard>
             ),
           },
           {
@@ -831,11 +832,11 @@ export const router = createBrowserRouter([
           {
             path: 'auth-events',
             element: (
-              <PermissionGuard requires="system:audit:view" redirect>
+              <AuditAccessGuard redirect>
                 <LazyLoad>
                   <AuthEventsPage />
                 </LazyLoad>
-              </PermissionGuard>
+              </AuditAccessGuard>
             ),
           },
           {

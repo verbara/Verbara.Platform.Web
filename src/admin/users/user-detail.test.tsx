@@ -7,13 +7,14 @@
  * test can follow a change from the form to the `PUT` and back to the page.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { I18nextProvider } from 'react-i18next';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { toast } from 'sonner';
 import * as client from '@/core/api/client';
+import { useAuthStore } from '@/core/auth/auth-store';
 import { ApiError } from '@/core/api/api-error';
 import type { User } from '@/core/api/hooks/use-users';
 import { ADMIN_LOCALES, TEST_LOCALES, createLocaleI18n, type TestLocale } from '@/test/locale-i18n';
@@ -412,5 +413,55 @@ describe('UserDetailPage listen phone (supervisor-silent-listen, design D8)', ()
     await waitFor(() =>
       expect(screen.getByTestId('user-listen-phone-value')).toHaveTextContent('+573001234567'),
     );
+  });
+});
+
+// ─── History panel (change tenants-read-their-own-audit, spec console-audit-viewer) ───────────────
+
+describe('UserDetailPage History panel during an impersonation', () => {
+  function signInAndImpersonate(tenantType: 'platform' | 'partner') {
+    useAuthStore.setState({
+      accessToken: 'operator-token',
+      tokenExpiry: Date.now() + 3_600_000,
+      user: { id: 'op', email: 'op@verbara.test', displayName: 'Op', role: 'admin' },
+      tenantId: 'operator',
+      tenantType,
+      permissions: [...useAuthStore.getState().permissions, 'system:audit:view'],
+    });
+    useAuthStore.getState().startImpersonation(
+      {
+        accessToken: 'impersonation-token',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        targetTenantId: 'child',
+        targetTenantName: 'Child',
+        readOnly: false,
+      },
+      'operator-token',
+      'operator',
+    );
+  }
+
+  const historyRequests = () =>
+    vi
+      .mocked(client.customFetch)
+      .mock.calls.map(([config]) => `${config.method} ${config.url}`)
+      .filter((route) => route.startsWith('GET /api/v1/admin/audit/'));
+
+  afterEach(() => useAuthStore.getState().logout());
+
+  it('UserDetailPage_ShouldNotRenderHistory_WhenAPartnerImpersonates', async () => {
+    seed('active');
+    signInAndImpersonate('partner');
+    await renderPage();
+    expect(screen.queryByText('History')).toBeNull();
+    expect(historyRequests()).toEqual([]);
+  });
+
+  it('UserDetailPage_ShouldRenderHistory_WhenTheHostImpersonates', async () => {
+    seed('active');
+    signInAndImpersonate('platform');
+    await renderPage();
+    expect(screen.getByText('History')).toBeInTheDocument();
+    await waitFor(() => expect(historyRequests()).toEqual(['GET /api/v1/admin/audit/user/u1']));
   });
 });

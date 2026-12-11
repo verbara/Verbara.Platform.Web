@@ -12,8 +12,8 @@
 // the page surfaces in its disclosure link.
 
 import { useQuery } from '@tanstack/react-query';
+import { requestTenantId } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { useTenantStore } from '@/core/tenant/tenant-store';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -87,8 +87,9 @@ async function fetchAuditEvents(
   const url = `/api/v1/admin/audit/events?${params.toString()}`;
 
   const { accessToken } = useAuthStore.getState();
-  const { activeTenantId } = useTenantStore.getState();
-  const tenantId = activeTenantId ?? useAuthStore.getState().tenantId;
+  // During an impersonation the request names the impersonated tenant, the tenant of the token it
+  // carries; otherwise the console's active tenant (change tenants-read-their-own-audit, design D5).
+  const tenantId = requestTenantId();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
