@@ -16,33 +16,15 @@ services:
     build: !reset null
     image: ghcr.io/verbara/platform/api:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
     pull_policy: missing
-    # The JWT signing keys in Redis, where realtime reads them (full.yml gives realtime
-    # ConnectionStrings__IdentityRedis but not the Api). Without this the Api signs with its own
-    # file key, realtime finds none (IDX10500), every hub negotiate answers 401 and the console
-    # never goes live. The same pair docker-compose.reference-smb.yml sets.
-    #
-    # And the event backplane (ConnectionStrings__Redis), which full.yml gives realtime only: without
-    # it the Api's events stay in the Api, so realtime never relays a conversation's state change,
-    # nor the end of a suspended account's hub connection. reference-smb.yml sets it on both.
     environment:
-      ConnectionStrings__Redis: redis:6379
-      ConnectionStrings__IdentityRedis: redis:6379
-      Identity__JwtKeyRotation__UseRotationPool: 'true'
       # Every visitor of the suite comes from one address, so the per-address WebChat limits (20 new
       # sessions and 120 messages a minute) answer 429 to the later webchat specs.
       WebChat__RateLimit__SessionsPerMinutePerIp: '1000'
       WebChat__RateLimit__MessagesPerMinutePerIp: '5000'
-    depends_on:
-      redis:
-        condition: service_healthy
   realtime:
     build: !reset null
     image: ghcr.io/verbara/platform/realtime:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
     pull_policy: missing
-    # Reads the keys under the Api's prefix: realtime's own default (verbara:platform:identity:) is
-    # not the Api's (asterisk:identity:). docker-compose.reference-smb.yml sets the same.
-    environment:
-      Identity__Redis__KeyPrefix: 'asterisk:identity:'
   renderer:
     build: !reset null
     image: ghcr.io/verbara/platform/renderer:${PLATFORM_VERSION:?PLATFORM_VERSION is required, e.g. v2.44.0}
