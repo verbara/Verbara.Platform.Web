@@ -64,6 +64,19 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one). The web chat CSAT reply route (`/api/v1/csat/responses/webchat`) and every other `/api/` path reach the API as
   before. `scripts/web-image/check-nginx.sh` gains an SR block that measures this on the built image.
 
+- **Tenant administrators read their own audit, and a refused read shows an error (#648, #639)
+  (tenants-read-their-own-audit).** Against Platform v2.45.0 a Customer or Partner administrator reads its own
+  tenant's audit, so the audit viewer, its Export and the Audit Log work for them. The cross-tenant filter is now
+  shown only to the host's own session, decided from the tenant type that sign-in, MFA verify and refresh report,
+  never from a permission every tenant administrator can hold. During an impersonation a host operator keeps the
+  viewer (Export only in a full impersonation), and any other operator gets no audit viewer, Audit Log, Auth events
+  or History panel; the audit requests name the impersonated tenant. A 403 or a network failure now shows an error
+  in the viewer, the Audit Log and both history panels instead of the empty state, and a failed export always
+  raises a toast with text, naming the HTTP status when the response carries none. The generated API types follow
+  Platform v2.45.0 (`AuditEventDto.before/after` are any JSON value or null; the viewer shows an object as JSON and
+  older text as text) and the E2E workflow's `PLATFORM_VERSION` moves to v2.45.0. Against an older Platform a tenant
+  administrator now sees the viewer's error state instead of an empty list.
+
 ## [3.33.0-web] - 2026-12-07
 
 The console side of Platform v2.43.0's customer satisfaction surveys. The queue form gains a Customer satisfaction
