@@ -30,8 +30,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **Supervisors and managers see their agents on Agent States (#638) (supervisors-read-the-agent-roster).** The page
-  read the admin agent list, which only an admin may read, so a supervisor saw "No agents found.". It now reads
+- **Supervisors and managers see their agents on Agent States (#638) (#650) (supervisors-read-the-agent-roster).** The
+  page read the admin agent list, which only an admin may read, so a supervisor saw "No agents found.". It now reads
   Platform's agent roster (`GET /api/v1/roster/agents`, every page of it) and shows each agent's name, team, state
   and the time since its state last changed (a dash when Platform does not know it yet). The row follows a state
   change without a reload: the page re-reads the roster on each agent state event, and no longer subscribes to
