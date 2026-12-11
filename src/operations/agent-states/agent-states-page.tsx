@@ -8,12 +8,15 @@ import { useFormatDate } from '@/core/i18n/use-format';
 import { isApiError } from '@/core/api/api-error';
 import { useAgentRoster, type AgentRosterItem } from '@/core/api/hooks/use-agent-roster';
 import { useAgentStateStream } from '@/core/api/hooks/use-agent-state-stream';
-import type { AgentPresence } from '@/operations/stores/agent-state-store';
 
 /** The first Platform release that serves `GET /api/v1/roster/agents` (design D8). */
 export const MINIMUM_PLATFORM_VERSION = '2.45.0';
 
 type RosterState = AgentRosterItem['state'];
+
+/** The badge vocabulary the page draws; the roster's states map onto it below. */
+type AgentPresence =
+  'available' | 'busy' | 'away' | 'offline' | 'wrap_up' | 'on_break' | 'in_meeting' | 'training';
 
 /** The badge each roster state wears: the roster's PascalCase state, mapped in one place (design D6). */
 const presenceOf: Record<RosterState, AgentPresence> = {

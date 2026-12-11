@@ -12,7 +12,6 @@ import { EMPTY_SESSION, useAgentAiStore } from '@/core/stores/agent-ai-store';
 import { useAgentAlertsStore } from '@/core/stores/agent-alerts-store';
 import { useAnalyticsFilterStore } from '@/core/stores/analytics-filter-store';
 import { useTenantStore } from '@/core/tenant/tenant-store';
-import { useAgentStateStore } from '@/operations/stores/agent-state-store';
 import { useCampaignMetricsStore } from '@/operations/stores/campaign-metrics-store';
 import { useQueueMetricsStore } from '@/operations/stores/queue-metrics-store';
 
@@ -56,7 +55,6 @@ function holdWork() {
   useAgentAlertsStore.getState().increment();
   useAnalyticsFilterStore.getState().setFilters({ queue: 'queue-1' });
   usePaymentRequiredStore.setState({ open: true, current: { title: 'x' } as never });
-  useAgentStateStore.setState({ agents: [{ agentId: 'a-1' } as never] });
   useCampaignMetricsStore.setState({ campaigns: [{ campaignId: '1' } as never] });
   useQueueMetricsStore.getState().setQueues([
     {
@@ -83,7 +81,6 @@ function expectNoWorkInStores() {
   expect(useAnalyticsFilterStore.getState().queue).toBe('');
   expect(usePaymentRequiredStore.getState().open).toBe(false);
   expect(usePaymentRequiredStore.getState().current).toBeNull();
-  expect(useAgentStateStore.getState().agents).toEqual([]);
   expect(useCampaignMetricsStore.getState().campaigns).toEqual([]);
   expect(useQueueMetricsStore.getState().queues).toEqual([]);
   expect(useQueueMetricsStore.getState().totalActive).toBe(0);
