@@ -4,6 +4,7 @@ import {
   authenticatedPage as authenticate,
   waitForAppReady,
 } from '../../helpers/auth-session';
+import { skipAgentTour } from '../../helpers/agent-tour';
 import { API_BASE, DEMO_SUPERVISOR, DEMO_AGENT } from '../../helpers/credentials';
 import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
@@ -82,6 +83,7 @@ base.describe('Realtime agent states', () => {
 
       await agentPage.goto('/agent');
       await waitForAppReady(agentPage);
+      await skipAgentTour(agentPage);
       if (me.state !== 'Available') await pickState(agentPage, 'available', 'available');
 
       await supervisorPage.goto('/operations/agents');
