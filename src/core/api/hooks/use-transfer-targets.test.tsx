@@ -79,6 +79,19 @@ describe.each([
     });
   });
 
+  it('ShouldAskForThePageSizeGiven_AndKeepItInItsOwnCacheEntry', async () => {
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useHook('', true, 200), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(client.customFetch).toHaveBeenCalledWith({
+      url,
+      method: 'GET',
+      params: { page: '1', pageSize: '200' },
+    });
+    expect(qc.getQueryData(['transfer-targets', key, '', 200])).toEqual(body.items);
+    expect(qc.getQueryData(['transfer-targets', key, ''])).toBeUndefined();
+  });
+
   it('ShouldNotRead_WhenDisabled', () => {
     const { wrapper } = setup();
     const { result } = renderHook(() => useHook('bill', false), { wrapper });

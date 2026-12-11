@@ -10,7 +10,6 @@ import {
   useDeleteAgent,
   useForceOffline,
   useUpdateAgentState,
-  useUpdateAgentStateAdmin,
 } from './use-agents';
 import * as client from '@/core/api/client';
 
@@ -373,35 +372,6 @@ describe('useUpdateAgentState', () => {
     const { result } = renderHook(() => useUpdateAgentState(), { wrapper });
     act(() => {
       result.current.mutate({ state: 'InvalidState' });
-    });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-  });
-});
-
-describe('useUpdateAgentStateAdmin', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('should call correct endpoint when mutating', async () => {
-    vi.mocked(client.customFetch).mockResolvedValue(undefined);
-    const { result } = renderHook(() => useUpdateAgentStateAdmin(), { wrapper });
-    act(() => {
-      result.current.mutate({ agentId: 'agent-1', state: 'Offline' });
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(client.customFetch).toHaveBeenCalledWith({
-      url: '/api/v1/admin/agents/agent-1',
-      method: 'PUT',
-      data: { status: 'Offline' },
-    });
-  });
-
-  it('should handle error when mutation fails', async () => {
-    vi.mocked(client.customFetch).mockRejectedValue(new Error('Agent not found'));
-    const { result } = renderHook(() => useUpdateAgentStateAdmin(), { wrapper });
-    act(() => {
-      result.current.mutate({ agentId: 'agent-1', state: 'Offline' });
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
   });

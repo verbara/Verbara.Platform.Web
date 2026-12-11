@@ -1,17 +1,30 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+/**
+ * Monitor > Stuck work. The reassign menu reads its targets through the real transfer-target hooks
+ * and `customFetch`, with msw answering (change supervisors-read-the-agent-roster, design D11): the
+ * admin routes answer 403, as they do for a supervisor, and every request is recorded.
+ */
+import type { ReactElement } from 'react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { server } from '@/test/msw-server';
+import type { components } from '@/core/api/generated/openapi';
 import type { StuckConversation } from '@/core/api/hooks/use-supervisor';
+
+type TargetQueue = components['schemas']['TransferTargetQueueDto'];
+type TargetAgent = components['schemas']['TransferTargetAgentDto'];
 
 const mutate = vi.fn();
 const retryMutate = vi.fn();
 const closeMutate = vi.fn();
-const invalidateQueries = vi.fn();
+let invalidateQueries: ReturnType<typeof vi.spyOn>;
 
 let stuckData: StuckConversation[] = [];
-
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries }),
-}));
+let targetQueues: TargetQueue[];
+let targetAgents: TargetAgent[];
+let pageSizes: Record<string, string | null>;
+let requests: string[];
 
 vi.mock('@/core/api/hooks/use-supervisor', () => ({
   useStuckConversations: () => ({ data: stuckData }),
@@ -20,18 +33,49 @@ vi.mock('@/core/api/hooks/use-supervisor', () => ({
   useCloseDigitalConversation: () => ({ mutate: closeMutate, isPending: false }),
 }));
 
-vi.mock('@/core/api/hooks/use-queues', () => ({
-  useQueues: () => ({ data: [{ id: 'q-1', name: 'Support' }] }),
-}));
+function page<T>(items: T[]) {
+  return { items, totalCount: items.length, page: 1, pageSize: 100, hasNextPage: false };
+}
 
-vi.mock('@/core/api/hooks/use-agents', () => ({
-  useAgents: () => ({
-    data: [
-      { id: 'a-1', displayName: 'Alice', state: 'available' },
-      { id: 'a-off', displayName: 'Bob', state: 'offline' },
-    ],
-  }),
-}));
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
+afterEach(() => server.resetHandlers());
+
+beforeEach(() => {
+  requests = [];
+  pageSizes = {};
+  targetQueues = [{ id: 'q-1', name: 'Support' }];
+  targetAgents = [
+    { id: 'a-1', displayName: 'Alice', state: 'Available', canAcceptWork: true },
+    { id: 'a-off', displayName: 'Bob', state: 'Offline', canAcceptWork: false },
+  ];
+  const record = (request: Request) => {
+    const url = new URL(request.url);
+    requests.push(url.pathname);
+    pageSizes[url.pathname] = url.searchParams.get('pageSize');
+  };
+  server.use(
+    http.get('/api/v1/transfer-targets/queues', ({ request }) => {
+      record(request);
+      return HttpResponse.json(page(targetQueues));
+    }),
+    http.get('/api/v1/transfer-targets/agents', ({ request }) => {
+      record(request);
+      return HttpResponse.json(page(targetAgents));
+    }),
+    // A supervisor is refused here in production.
+    http.get('/api/v1/admin/*', ({ request }) => {
+      record(request);
+      return HttpResponse.json({ error: 'forbidden' }, { status: 403 });
+    }),
+  );
+});
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 vi.mock('@/core/i18n/use-format', () => ({
   useFormatDate: () => ({ formatRelative: () => '5 minutes ago' }),
@@ -136,6 +180,34 @@ describe('StuckWorkTab', () => {
     fireEvent.click(screen.getByTestId('reassign-trigger-conv-1'));
     await screen.findByTestId('reassign-agent-a-1');
     expect(screen.queryByTestId('reassign-agent-a-off')).not.toBeInTheDocument();
+  });
+
+  it('StuckWorkTab_ShouldListTransferTargets_WhenTheAdminRoutesAreRefused', async () => {
+    targetQueues = [{ id: 'q-billing', name: 'Billing' }];
+    targetAgents = [
+      { id: 'a-ana', displayName: 'Ana', state: 'Available', canAcceptWork: true },
+      { id: 'a-luis', displayName: 'Luis', state: 'Offline', canAcceptWork: false },
+    ];
+    stuckData = [makeStuck({ conversationId: 'conv-1' })];
+    render(<StuckWorkTab />);
+    fireEvent.click(screen.getByTestId('reassign-trigger-conv-1'));
+
+    expect(await screen.findByTestId('reassign-queue-q-billing')).toHaveTextContent('Billing');
+    expect(await screen.findByTestId('reassign-agent-a-ana')).toHaveTextContent('Ana');
+    expect(screen.queryByTestId('reassign-agent-a-luis')).not.toBeInTheDocument();
+    expect(requests).toContain('/api/v1/transfer-targets/queues');
+    expect(requests).toContain('/api/v1/transfer-targets/agents');
+    expect(requests.filter((p) => p.startsWith('/api/v1/admin/'))).toEqual([]);
+  });
+
+  it('StuckWorkTab_ShouldReadTheFirstTwoHundredTargets_WhenTheMenuOpens', async () => {
+    stuckData = [makeStuck({ conversationId: 'conv-1' })];
+    render(<StuckWorkTab />);
+    fireEvent.click(screen.getByTestId('reassign-trigger-conv-1'));
+
+    await screen.findByTestId('reassign-agent-a-1');
+    expect(pageSizes['/api/v1/transfer-targets/queues']).toBe('200');
+    expect(pageSizes['/api/v1/transfer-targets/agents']).toBe('200');
   });
 
   it('StuckWorkTab_ShouldRenderVoiceActions_WhenVoiceChannel', () => {

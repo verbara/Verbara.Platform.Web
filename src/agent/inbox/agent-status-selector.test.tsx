@@ -97,6 +97,16 @@ describe('AgentStatusSelector', () => {
     expect(screen.getByTestId('agent-status-selector-root')).toHaveTextContent('Break');
   });
 
+  it('AgentStatusSelector_ShouldExposeTheStateAsADataAttribute_WhenRendered', () => {
+    // The E2E specs read and drive the menu through data-* handles, never translated labels.
+    useAgentMeMock.mockReturnValue({ data: makeAgent({ state: 'Break' }) });
+    render(<AgentStatusSelector />);
+    expect(screen.getByTestId('agent-status-selector-root')).toHaveAttribute(
+      'data-agent-state',
+      'on_break',
+    );
+  });
+
   it('AgentStatusSelector_ShouldShowPendingLabel_WhenPendingStateSet', () => {
     useAgentMeMock.mockReturnValue({
       data: makeAgent({ state: 'Busy', pendingState: 'Break', activeWorkCount: 1 }),

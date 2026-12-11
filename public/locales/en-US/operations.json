@@ -33,9 +33,20 @@
     "team": "Team",
     "state": "State",
     "duration": "Duration",
-    "conversations": "Conversations",
-    "force_offline": "Force Offline",
-    "view_conversations": "View Conversations"
+    "empty": "No agents found.",
+    "error_platform_too_old": "This console needs Platform {{version}} or later to list agents. Ask your administrator to update Platform.",
+    "error_failed": "The agent list could not be loaded.",
+    "retry": "Retry",
+    "states": {
+      "Offline": "Offline",
+      "Available": "Available",
+      "Busy": "Busy",
+      "Break": "Break",
+      "Lunch": "Lunch",
+      "Training": "Training",
+      "ACW": "After-call work",
+      "DND": "Do not disturb"
+    }
   },
   "monitor": {
     "title": "Live Monitor",

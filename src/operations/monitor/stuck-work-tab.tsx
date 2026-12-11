@@ -26,8 +26,10 @@ import {
   DropdownMenuSeparator,
 } from '@/core/ui/dropdown-menu';
 import { useFormatDate } from '@/core/i18n/use-format';
-import { useQueues } from '@/core/api/hooks/use-queues';
-import { useAgents, type Agent } from '@/core/api/hooks/use-agents';
+import {
+  useTransferTargetAgents,
+  useTransferTargetQueues,
+} from '@/core/api/hooks/use-transfer-targets';
 import {
   useStuckConversations,
   useReassignConversation,
@@ -48,18 +50,22 @@ const channelIcons: Record<string, LucideIcon> = {
   Voice: Phone,
 };
 
+/** The reassign menu has no search, so it reads the largest first page the routes serve (design D11). */
+const REASSIGN_PAGE_SIZE = 200;
+
 interface ReassignMenuProps {
   readonly conversationId: string;
 }
 
 function ReassignMenu({ conversationId }: ReassignMenuProps) {
   const { t } = useTranslation('operations');
-  const { data: queues = [] } = useQueues();
-  const { data: agents = [] } = useAgents();
+  // The transfer targets, not the admin lists (design D11): a supervisor may read these, and the
+  // reassign handler applies the same ownable-target rule, so every agent listed is one it accepts.
+  const { data: queues = [] } = useTransferTargetQueues('', true, REASSIGN_PAGE_SIZE);
+  const { data: agents = [] } = useTransferTargetAgents('', true, REASSIGN_PAGE_SIZE);
   const reassign = useReassignConversation();
 
-  // Prefer agents that can actually take work — anything that isn't offline.
-  const assignableAgents = agents.filter((a: Agent) => (a.state ?? '').toLowerCase() !== 'offline');
+  const assignableAgents = agents.filter((a) => a.state !== 'Offline');
 
   return (
     <DropdownMenu>

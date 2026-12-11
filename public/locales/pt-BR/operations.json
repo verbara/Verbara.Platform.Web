@@ -33,9 +33,20 @@
     "team": "Equipe",
     "state": "Estado",
     "duration": "Duracao",
-    "conversations": "Conversas",
-    "force_offline": "Forcar desconexao",
-    "view_conversations": "Ver conversas"
+    "empty": "Nenhum agente encontrado.",
+    "error_platform_too_old": "Este console precisa do Platform {{version}} ou posterior para listar os agentes. Peça ao seu administrador para atualizar o Platform.",
+    "error_failed": "Não foi possível carregar a lista de agentes.",
+    "retry": "Tentar novamente",
+    "states": {
+      "Offline": "Desconectado",
+      "Available": "Disponível",
+      "Busy": "Ocupado",
+      "Break": "Pausa",
+      "Lunch": "Almoço",
+      "Training": "Treinamento",
+      "ACW": "Pós-atendimento",
+      "DND": "Não perturbe"
+    }
   },
   "monitor": {
     "title": "Monitor ao vivo",
