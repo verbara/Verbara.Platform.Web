@@ -103,6 +103,14 @@ base.describe('Realtime agent states', () => {
       await expect(state).toHaveAttribute('data-state', 'Available', WITHIN);
       await expect(since).not.toHaveAttribute('data-state-changed-at', sinceOnBreak ?? '', WITHIN);
     } finally {
+      // Best effort: a failure after the move to Break must not leave the shared demo agent paused
+      // for the specs after this one.
+      await agentContext.request
+        .put(`${API_BASE}/api/v1/agents/me/state`, {
+          headers: { Authorization: `Bearer ${login.accessToken}` },
+          data: { state: 'Available' },
+        })
+        .catch(() => undefined);
       await supervisorPage.context().close();
       await agentContext.close();
     }
