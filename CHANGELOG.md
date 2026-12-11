@@ -9,6 +9,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.34.0-web] - 2026-12-11
+
+The console side of Platform v2.45.0. Tenant administrators read their own audit, and the audit viewer, the Audit Log
+and the history panels show an error when a read is refused instead of an empty list; Agent States reads Platform's
+agent roster, so supervisors and managers see their agents. Text on the default brand colour meets the AA contrast
+minimum, Speech Analytics refreshes when a conversation ends, the queue form stops sending a CSAT template id, and the
+console image answers 404 for Platform's service routes. The labeled E2E job starts the stack it tests, on Platform
+v2.45.0. **Requires Platform ≥ v2.45.0**: against an older Platform the audit viewer shows its error state to a
+tenant administrator, and Agent States shows an error saying the console needs v2.45.0.
+
 ### Changed
 
 - **The E2E stack runs Platform v2.45.0 without its identity-key overrides (#649).** `PLATFORM_VERSION` moves to
@@ -18,7 +28,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Api's Redis dependency, nor realtime's `Identity__Redis__KeyPrefix`. The API types are regenerated from the v2.45.0
   document.
 
-- **The `Playwright E2E` workflow starts the stack it tests (#632).** A run labeled `e2e` brings up Platform's
+- **The `Playwright E2E` workflow starts the stack it tests (#632) (#642).** A run labeled `e2e` brings up Platform's
   `docker/docker-compose.full.yml` at v2.44.0 from the published images, with the console built from the PR, seeds
   it as Platform's demo does (`tests/e2e/stack/up.sh`), and runs the suite with `E2E_FULL_STACK=true`; it used to
   start nothing, so 365 specs failed, almost all on the connection. The specs read `BACKEND_URL` (API) and `E2E_BASE_URL`
@@ -33,7 +43,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the queue create and update bodies now carries three members: `enabled`, `preferredChannel` and
   `samplingRatePercent`. The form never offered a template choice and only sent the loaded id back; Platform drops
   the per-queue template field from its queue API (no dispatch path read it). Against an older Platform the stored
-  template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives.
+  template id is cleared on the next save of the CSAT tab, which changes nothing a customer receives. (#635)
 
 - **Tenant administrators read their own audit, and a refused read shows an error (#648, #639)
   (tenants-read-their-own-audit).** Against Platform v2.45.0 a Customer or Partner administrator reads its own
@@ -75,9 +85,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   live-message step expected no `/history` read, but the spec has the console re-read `/history` for a live message,
   whose frame carries the channel name instead of the text, so the bubble shows the stored text (#524). The step now
   checks that the bubble shows the stored text, that no pending bubble remains, and that the message cost one or two
-  history reads; the `fixme` that named #640 is gone. No console code changes.
+  history reads; the `fixme` that named #640 is gone. No console code changes. (#645)
 
-- **Text on the default brand colour is readable (#637) (default-brand-text-contrast).** Without a tenant brand,
+- **Text on the default brand colour is readable (#637) (#646) (default-brand-text-contrast).** Without a tenant brand,
   text on the teal brand fill was white, 3.74:1, under the 4.5:1 WCAG AA minimum: the avatar initials in the rail on
   every page, the sign-in, password and MFA buttons, the error page button, the selected date-range preset and the
   rail's agent badge. The default foreground is now dark slate `#0f172a` (4.77:1), the same colour the console
@@ -87,7 +97,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the contrast; a tenant brand gets the same rule. The four accessibility checks of the admin users, admin queues,
   operations agents and analytics dashboard pages run again.
 
-- **Speech Analytics refreshes when a conversation ends (#641, speech-analytics-refreshes-on-ended-states).** The page
+- **Speech Analytics refreshes when a conversation ends (#641) (#647) (speech-analytics-refreshes-on-ended-states).** The page
   refetched its topics, sentiment and compliance results only on a conversation state `ended`, which Platform never
   sends, so it never refreshed on its own. It now refetches when an `OnConversationStateChanged` frame reaches a state in
   which the conversation has ended: `Closed`, `Abandoned`, `Resolved`, `Merged` or `Spam` (not `Escalated`: an
@@ -103,7 +113,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   two rules: those paths, in any letter case and with or without a version segment, answer 404 from the image instead
   of being passed to the API, and so does any request whose raw path holds a `.` or `..` segment (browsers never send
   one). The web chat CSAT reply route (`/api/v1/csat/responses/webchat`) and every other `/api/` path reach the API as
-  before. `scripts/web-image/check-nginx.sh` gains an SR block that measures this on the built image.
+  before. `scripts/web-image/check-nginx.sh` gains an SR block that measures this on the built image. (#636)
 
 ## [3.33.0-web] - 2026-12-07
 
