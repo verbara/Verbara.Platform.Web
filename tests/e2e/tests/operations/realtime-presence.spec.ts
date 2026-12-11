@@ -31,7 +31,8 @@ const WITHIN = { timeout: 3_000 };
 interface AgentMe {
   agentId: string;
   state: string;
-  pendingState: string | null;
+  /** Platform omits the member when there is no pending pause. */
+  pendingState?: string | null;
   activeWorkCount: number;
 }
 
@@ -46,7 +47,7 @@ async function readMe(request: APIRequestContext, token: string): Promise<AgentM
 /** Fails the test before a change whose pause Platform would defer. */
 async function expectNoPendingPauseNorWork(request: APIRequestContext, token: string) {
   const me = await readMe(request, token);
-  expect(me.pendingState, 'the agent has a pending pause').toBeNull();
+  expect(me.pendingState ?? null, 'the agent has a pending pause').toBeNull();
   expect(me.activeWorkCount, 'the agent owns active work').toBe(0);
   return me;
 }
