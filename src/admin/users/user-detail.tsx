@@ -20,6 +20,7 @@ import { Separator } from '@/core/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/core/ui/select';
 import { ConfirmDialog } from '@/core/ui/confirm-dialog';
 import { PermissionGuard } from '@/core/auth/permission-guard';
+import { AuditAccessGuard } from '@/core/auth/audit-access-guard';
 import { PermissionButton } from '@/core/ui/permission-button';
 import { AuditTimeline } from '@/core/ui/audit-timeline';
 import { UserForm } from './user-form';
@@ -243,15 +244,15 @@ export default function UserDetailPage() {
         </div>
       </PermissionGuard>
 
-      {/* History */}
-      <PermissionGuard requires="system:audit:view">
+      {/* History: offered only where Platform answers the read (design D5). */}
+      <AuditAccessGuard>
         <div className="rounded-lg border bg-card p-6">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             History
           </p>
           <AuditTimeline entityType="user" entityId={userId!} />
         </div>
-      </PermissionGuard>
+      </AuditAccessGuard>
 
       {/* Edit sheet */}
       <UserForm

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useAuthStore } from '@/core/auth/auth-store';
+import { useAuditAccess, useAuthStore } from '@/core/auth/auth-store';
 import {
   Users,
   Headset,
@@ -61,6 +61,11 @@ interface SidebarItem {
   requiredPermission?: string;
   /** Any of these permissions required */
   requiredAnyPermission?: string[];
+  /**
+   * An audit surface: shown on the session's audit access (`auditAccess.canView`), which is
+   * `system:audit:view` narrowed by an impersonation (change tenants-read-their-own-audit, design D5).
+   */
+  requiresAuditAccess?: true;
 }
 
 interface SidebarGroup {
@@ -425,7 +430,7 @@ const groups: SidebarGroup[] = [
         labelKey: 'admin:sidebar.securityAudit',
         to: '/admin/security/audit',
         icon: FileSearch,
-        requiredPermission: 'system:audit:view',
+        requiresAuditAccess: true,
       },
       {
         key: 'security-impersonation',
@@ -521,7 +526,7 @@ const groups: SidebarGroup[] = [
         labelKey: 'admin:sidebar.authEvents',
         to: '/admin/auth-events',
         icon: Activity,
-        requiredPermission: 'system:audit:view',
+        requiresAuditAccess: true,
       },
       {
         key: 'auth-sessions',
@@ -536,7 +541,7 @@ const groups: SidebarGroup[] = [
         labelKey: 'admin:sidebar.auditLog',
         to: '/admin/audit',
         icon: FileSearch,
-        requiredPermission: 'system:audit:view',
+        requiresAuditAccess: true,
       },
       {
         key: 'reports',
@@ -626,6 +631,7 @@ function SidebarLink({ item }: { item: SidebarItem }) {
 export function AdminSidebar() {
   const { t } = useTranslation(['common', 'admin']);
   const permissions = useAuthStore((s) => s.permissions);
+  const { canView: canViewAudit } = useAuditAccess();
   const location = useLocation();
 
   function hasPermission(p: string) {
@@ -640,6 +646,7 @@ export function AdminSidebar() {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
+        if (item.requiresAuditAccess) return canViewAudit;
         if (item.requiredPermission) return hasPermission(item.requiredPermission);
         if (item.requiredAnyPermission) return hasAny(item.requiredAnyPermission);
         return true; // No permission required = visible

@@ -38,6 +38,7 @@
   },
   "audit-trail-mini": {
     "no-events": "Aún no hay eventos de auditoría.",
+    "error": "No se pudo cargar el historial.",
     "loading": "Cargando eventos..."
   },
   "actions": {
@@ -496,7 +497,9 @@
       "deleted": "Usuario eliminado"
     },
     "audit": {
-      "exportDownloaded": "Exportación de auditoría descargada"
+      "exportDownloaded": "Exportación de auditoría descargada",
+      "exportRefused": "La exportación de auditoría falló (HTTP {{status}}). No se descargó ningún archivo.",
+      "exportInterrupted": "La exportación de auditoría se interrumpió. No se descargó ningún archivo."
     },
     "conversations": {
       "accepted": "Conversación aceptada",
@@ -801,5 +804,8 @@
         "mpeg4": "Video MPEG-4"
       }
     }
+  },
+  "audit-timeline": {
+    "error": "No se pudo cargar el historial."
   }
 }

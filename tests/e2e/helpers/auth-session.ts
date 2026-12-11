@@ -11,6 +11,8 @@ export interface LoginResult {
   tenantId?: string;
   permissions?: string[];
   features?: Record<string, boolean>;
+  /** The user's own tenant type, reported since Platform v2.45.0 (tenants-read-their-own-audit). */
+  tenantType?: string;
 }
 
 export interface Credentials {
@@ -47,6 +49,7 @@ export async function establishSession(
     state: {
       user: login.user ?? null,
       tenantId: creds.tenantId,
+      tenantType: login.tenantType ?? null,
       permissions: login.permissions ?? [],
       features: login.features ?? {},
       rememberMe: false,

@@ -1403,6 +1403,7 @@
     "search": "Search",
     "loading": "Loading…",
     "empty": "No audit entries found — try adjusting your filters.",
+    "error": "The audit log could not be loaded. Check your access or try again.",
     "expand": "more",
     "collapse": "less",
     "filter": {
@@ -1811,6 +1812,7 @@
       },
       "loading": "Loading events...",
       "empty": "No audit events found.",
+      "error": "The audit events could not be loaded. Check your access or try again.",
       "retention_summary": "Audit events retained for {{days}} days."
     },
     "impersonation": {

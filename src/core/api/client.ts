@@ -96,6 +96,8 @@ interface RefreshResponseBody {
   expiresAt: string;
   permissions?: string[];
   sessionIdleTimeoutMinutes?: number;
+  /** The caller's tenant type (design D5); omitted by an older Platform, which keeps the stored one. */
+  tenantType?: string;
 }
 
 function postRefresh(): Promise<Response> {
@@ -129,6 +131,8 @@ function applyRefreshedToken(data: RefreshResponseBody): void {
       data.permissions ?? store.permissions,
       store.features,
       data.sessionIdleTimeoutMinutes ?? store.sessionIdleTimeoutMinutes,
+      // `undefined` keeps the stored type, like an omitted `permissions` (design D5).
+      data.tenantType,
     );
   }
 

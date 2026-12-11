@@ -1403,6 +1403,7 @@
     "search": "Buscar",
     "loading": "Cargando…",
     "empty": "No se encontraron entradas — intenta ajustar los filtros.",
+    "error": "No se pudo cargar el registro de auditoría. Verifica tu acceso o inténtalo de nuevo.",
     "expand": "más",
     "collapse": "menos",
     "filter": {
@@ -1777,6 +1778,7 @@
       },
       "description": "Rastree todas las acciones administrativas en la plataforma.",
       "empty": "No se encontraron eventos de auditoría.",
+      "error": "No se pudieron cargar los eventos de auditoría. Verifica tu acceso o inténtalo de nuevo.",
       "loading": "Cargando eventos...",
       "retention_summary": "Los eventos de auditoría se conservan durante {{days}} días.",
       "export": {

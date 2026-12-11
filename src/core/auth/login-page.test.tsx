@@ -1689,3 +1689,72 @@ describe('LoginPage sign-in brand (spec console-tenant-branding)', () => {
     );
   });
 });
+
+// Change `tenants-read-their-own-audit`, spec `session-tenant-type` and design D5: the session keeps
+// the tenant type the sign-in reports; an OIDC sign-in, whose responses carry none, starts unknown.
+describe('LoginPage tenant type', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  function tokenBody(tenantType?: string) {
+    return {
+      accessToken: 'T1',
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      user: { id: 'u-1', email: 'ana@demo.test', displayName: 'Ana', role: 'admin' },
+      tenantId: 'demo',
+      permissions: [],
+      features: {},
+      ...(tenantType === undefined ? {} : { tenantType }),
+    };
+  }
+
+  it('EmailLogin_ShouldStoreTheTenantType_WhenTheLoginApiReportsIt', async () => {
+    answers['/api/v1/auth/login'] = { status: 200, body: tokenBody('customer') };
+    await renderLogin();
+
+    await submitPassword();
+
+    expect(useAuthStore.getState().tenantType).toBe('customer');
+  });
+
+  it('EmailLogin_ShouldLeaveTheTenantTypeUnknown_WhenTheLoginApiOmitsIt', async () => {
+    answers['/api/v1/auth/login'] = { status: 200, body: tokenBody() };
+    await renderLogin();
+
+    await submitPassword();
+
+    expect(useAuthStore.getState().accessToken).toBe('T1');
+    expect(useAuthStore.getState().tenantType).toBeNull();
+  });
+
+  it('MfaVerify_ShouldStoreTheTenantType_WhenTheVerifyApiReportsIt', async () => {
+    answers['/api/v1/auth/login'] = { status: 200, body: { requiresMfa: true, mfaToken: 'mfa-1' } };
+    answers['/api/v1/auth/mfa/verify'] = { status: 200, body: tokenBody('platform') };
+    await renderLogin();
+    await submitPassword();
+    await screen.findByTestId('login-mfa-section');
+    fetchMock.mockClear();
+
+    await submitMfaCode();
+
+    expect(useAuthStore.getState().accessToken).toBe('T1');
+    expect(useAuthStore.getState().tenantType).toBe('platform');
+  });
+
+  it('OidcCallback_ShouldLeaveTheTenantTypeUnknown_WhenTheSignInCompletesFromTheFragment', async () => {
+    useAuthStore.setState({ tenantType: 'platform' });
+    answers['/api/v1/users/me'] = { status: 200, body: { permissions: [], features: {} } };
+    window.history.replaceState(
+      null,
+      '',
+      '/login#oidc_callback&access_token=oidc-token&expires_at=' +
+        encodeURIComponent(new Date(Date.now() + 900_000).toISOString()) +
+        '&tenant_id=t1&user_id=u1&email=ana%40t1.test&role=admin',
+    );
+    await renderLogin();
+
+    await waitFor(() => expect(useAuthStore.getState().accessToken).toBe('oidc-token'));
+    expect(useAuthStore.getState().tenantType).toBeNull();
+  });
+});

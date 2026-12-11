@@ -27,7 +27,7 @@ export function AuditTrailMini({ resourceType, resourceId, limit = 10 }: AuditTr
   const { formatDateShort, formatTimeShort } = useFormatDate();
   const formatTimestamp = (iso: string): string =>
     `${formatDateShort(iso)}, ${formatTimeShort(iso)}`;
-  const { data: entries = [], isLoading } = useAuditEvents({ resourceType, resourceId });
+  const { data: entries = [], isLoading, isError } = useAuditEvents({ resourceType, resourceId });
 
   if (isLoading) {
     return (
@@ -35,6 +35,19 @@ export function AuditTrailMini({ resourceType, resourceId, limit = 10 }: AuditTr
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
       </div>
+    );
+  }
+
+  // A refused or failed read is an error, never "no events" (change tenants-read-their-own-audit).
+  if (isError) {
+    return (
+      <p
+        role="alert"
+        className="py-3 text-xs text-destructive"
+        data-testid="audit-trail-mini-error"
+      >
+        {t('common:audit-trail-mini.error')}
+      </p>
     );
   }
 

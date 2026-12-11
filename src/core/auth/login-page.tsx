@@ -37,6 +37,12 @@ interface LoginResponse {
   permissions?: string[];
   features?: Features;
   sessionIdleTimeoutMinutes?: number;
+  /**
+   * The type of the user's own tenant (`platform`, `partner`, `customer`), reported by the password
+   * and MFA sign-ins since Platform v2.45.0; absent from an older Platform and from the OIDC path,
+   * which leaves it unknown (change `tenants-read-their-own-audit`, design D5).
+   */
+  tenantType?: string;
 }
 
 /** A refused sign-in's body, parsed once; `null` when it is absent or not JSON. */
@@ -189,6 +195,7 @@ export function LoginPage() {
         data.permissions ?? [],
         data.features ?? {},
         data.sessionIdleTimeoutMinutes ?? null,
+        data.tenantType ?? null,
       );
     useTenantStore.getState().setActiveTenant(data.tenantId);
 

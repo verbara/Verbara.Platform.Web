@@ -7,11 +7,12 @@
 // header (some embedded webviews).
 
 import { useMutation } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
+import { requestTenantId } from '@/core/api/client';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { useTenantStore } from '@/core/tenant/tenant-store';
 import type { AuditEventsFilter } from './use-audit-events';
 
 export type AuditExportFormat = 'csv' | 'json';
@@ -34,6 +35,33 @@ function buildExportSearchParams(args: AuditExportArgs): URLSearchParams {
   return params;
 }
 
+/**
+ * A failed export. `status` is the HTTP status of a refusal, `null` when the body failed while it
+ * was read; `message` is the server's own text and may be empty, so the toast falls back to a
+ * translated text that names the status (change tenants-read-their-own-audit, spec
+ * console-audit-viewer "A body-less refusal still names the failure").
+ */
+export class AuditExportError extends Error {
+  readonly status: number | null;
+
+  constructor(status: number | null, message: string) {
+    super(message);
+    this.name = 'AuditExportError';
+    this.status = status;
+  }
+}
+
+/** The text a refusal carries: ProblemDetails `detail`, then `title`, then the status text. */
+async function refusalTextOf(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => null);
+  if (body !== null && typeof body === 'object') {
+    const { detail, title } = body as { detail?: unknown; title?: unknown };
+    if (typeof detail === 'string' && detail.trim() !== '') return detail;
+    if (typeof title === 'string' && title.trim() !== '') return title;
+  }
+  return response.statusText;
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -51,8 +79,8 @@ async function exportAuditEvents(args: AuditExportArgs): Promise<void> {
   const url = `/api/v1/admin/audit/export?${params.toString()}`;
 
   const { accessToken } = useAuthStore.getState();
-  const { activeTenantId } = useTenantStore.getState();
-  const tenantId = activeTenantId ?? useAuthStore.getState().tenantId;
+  // The impersonated tenant during an impersonation, as the events query names it (design D5).
+  const tenantId = requestTenantId();
 
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -60,14 +88,28 @@ async function exportAuditEvents(args: AuditExportArgs): Promise<void> {
 
   const response = await fetch(url, { method: 'GET', headers, credentials: 'include' });
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new Error(error.detail ?? `Audit export failed: ${response.status}`);
+    throw new AuditExportError(response.status, await refusalTextOf(response));
   }
 
-  const blob = await response.blob();
+  // A body cut while it is read is a failure, never a partial file (spec "The export stream is cut").
+  let blob: Blob;
+  try {
+    blob = await response.blob();
+  } catch {
+    throw new AuditExportError(null, '');
+  }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const ext = args.format === 'json' ? 'json' : 'csv';
   downloadBlob(blob, `audit-export-${stamp}.${ext}`);
+}
+
+/** The toast text of a failed export: never empty. */
+function exportErrorText(err: Error, t: TFunction): string {
+  if (err.message.trim() !== '') return err.message;
+  if (err instanceof AuditExportError && err.status !== null) {
+    return t('toasts.audit.exportRefused', { status: err.status });
+  }
+  return t('toasts.audit.exportInterrupted');
 }
 
 export function useAuditExport() {
@@ -75,6 +117,6 @@ export function useAuditExport() {
   return useMutation({
     mutationFn: exportAuditEvents,
     onSuccess: () => toast.success(t('toasts.audit.exportDownloaded')),
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(exportErrorText(err, t)),
   });
 }

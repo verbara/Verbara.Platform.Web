@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { I18nextProvider } from 'react-i18next';
 import type { i18n as I18n } from 'i18next';
@@ -563,5 +563,55 @@ describe('CampaignDetailPage disposition dialog', () => {
 
     const row = screen.getByTestId(`disposition-row-${String(DNC.id)}`);
     expect(within(row).getByTestId('disposition-row-category')).toHaveTextContent(d.cat_failure);
+  });
+});
+
+// ─── History panel (change tenants-read-their-own-audit, spec console-audit-viewer) ───────────────
+
+describe('CampaignDetailPage History panel during an impersonation', () => {
+  function signInAndImpersonate(tenantType: 'platform' | 'partner') {
+    useAuthStore.setState({
+      accessToken: 'operator-token',
+      tokenExpiry: Date.now() + 3_600_000,
+      user: { id: 'op', email: 'op@verbara.test', displayName: 'Op', role: 'admin' },
+      tenantId: 'operator',
+      tenantType,
+      permissions: [...useAuthStore.getState().permissions, 'system:audit:view'],
+    });
+    useAuthStore.getState().startImpersonation(
+      {
+        accessToken: 'impersonation-token',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        targetTenantId: 'child',
+        targetTenantName: 'Child',
+        readOnly: false,
+      },
+      'operator-token',
+      'operator',
+    );
+  }
+
+  const historyRequests = () =>
+    vi
+      .mocked(client.customFetch)
+      .mock.calls.map(([config]) => `${config.method} ${config.url}`)
+      .filter((route) => route.startsWith('GET /api/v1/admin/audit/'));
+
+  afterEach(() => useAuthStore.getState().logout());
+
+  it('CampaignDetailPage_ShouldNotRenderHistory_WhenAPartnerImpersonates', async () => {
+    seed({});
+    signInAndImpersonate('partner');
+    await renderPage();
+    expect(screen.queryByText(ADMIN_LOCALES['en-US'].campaigns.detail.history)).toBeNull();
+    expect(historyRequests()).toEqual([]);
+  });
+
+  it('CampaignDetailPage_ShouldRenderHistory_WhenTheHostImpersonates', async () => {
+    seed({});
+    signInAndImpersonate('platform');
+    await renderPage();
+    expect(screen.getByText(ADMIN_LOCALES['en-US'].campaigns.detail.history)).toBeInTheDocument();
+    await waitFor(() => expect(historyRequests()).toEqual(['GET /api/v1/admin/audit/campaign/11']));
   });
 });

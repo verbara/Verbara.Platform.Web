@@ -1,4 +1,4 @@
-import { useAuthStore } from './auth-store';
+import { auditAccess, isHostTenant, useAuthStore } from './auth-store';
 import { endImpersonationLocally } from './end-impersonation-locally';
 import { queryClient } from '@/core/api/query-client';
 import { setBrandingFetch, useBrandingStore } from '@/core/branding';
@@ -458,5 +458,123 @@ describe('AuthStore', () => {
         expect(seen.tokens).toEqual([]);
       });
     });
+  });
+});
+
+// Change `tenants-read-their-own-audit`, design D5: the session's tenant type and the two selectors
+// the console derives the audit affordances from.
+describe('AuthStore tenant type and audit access', () => {
+  const BOTH = ['system:audit:view', 'system:audit:export'];
+
+  beforeEach(() => useAuthStore.getState().logout());
+
+  function signIn(tenantType: string | null | undefined, permissions = BOTH) {
+    useAuthStore
+      .getState()
+      .setAuth('t', Date.now() + 3600_000, A_USER, 'tenant-1', permissions, {}, null, tenantType);
+  }
+
+  function impersonate(readOnly: boolean) {
+    useAuthStore.getState().startImpersonation(
+      {
+        accessToken: 'imp',
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        targetTenantId: 'acme',
+        targetTenantName: 'Acme',
+        readOnly,
+      },
+      't',
+      'tenant-1',
+    );
+  }
+
+  it('should_StoreTheTenantType_WhenSignInReportsIt', () => {
+    signIn('partner');
+    expect(useAuthStore.getState().tenantType).toBe('partner');
+  });
+
+  it('should_KeepTheTenantType_WhenARefreshOmitsIt', () => {
+    signIn('platform');
+    useAuthStore
+      .getState()
+      .setAuth('t2', Date.now() + 3600_000, A_USER, 'tenant-1', BOTH, {}, undefined, undefined);
+    expect(useAuthStore.getState().tenantType).toBe('platform');
+  });
+
+  it('should_MakeTheTenantTypeUnknown_WhenASignInDoesNotReportIt', () => {
+    signIn('platform');
+    signIn(null);
+    expect(useAuthStore.getState().tenantType).toBeNull();
+  });
+
+  it('should_MakeTheTenantTypeUnknown_WhenTheValueIsNotRecognised', () => {
+    signIn('Platform');
+    expect(useAuthStore.getState().tenantType).toBeNull();
+  });
+
+  it('should_ClearTheTenantType_WhenSigningOut', () => {
+    signIn('platform');
+    useAuthStore.getState().logout();
+    expect(useAuthStore.getState().tenantType).toBeNull();
+  });
+
+  it('should_PersistTheTenantType_WhenTheSessionIsWritten', () => {
+    signIn('customer');
+    expect(readPersistedEntry()?.state?.tenantType).toBe('customer');
+  });
+
+  it('should_KeepTheOperatorsTenantType_WhenAnImpersonationStartsAndEnds', () => {
+    signIn('platform');
+    impersonate(false);
+    expect(useAuthStore.getState().tenantType).toBe('platform');
+    useAuthStore.getState().endImpersonation();
+    expect(useAuthStore.getState().tenantType).toBe('platform');
+  });
+
+  it.each([
+    ['platform', true],
+    ['partner', false],
+    ['customer', false],
+    [null, false],
+  ] as const)('isHostTenant_ShouldReturnExpected_WhenTheTypeIs%s (%s)', (type, expected) => {
+    signIn(type, [...BOTH, 'platform:tenant:manage']);
+    expect(isHostTenant(useAuthStore.getState())).toBe(expected);
+  });
+
+  it('isHostTenant_ShouldBeFalse_WhenTheHostImpersonates', () => {
+    signIn('platform');
+    impersonate(false);
+    expect(isHostTenant(useAuthStore.getState())).toBe(false);
+  });
+
+  it('auditAccess_ShouldFollowThePermissions_WhenNoImpersonationIsActive', () => {
+    signIn('customer');
+    expect(auditAccess(useAuthStore.getState())).toEqual({ canView: true, canExport: true });
+    signIn('customer', ['system:audit:view']);
+    expect(auditAccess(useAuthStore.getState())).toEqual({ canView: true, canExport: false });
+    signIn('customer', []);
+    expect(auditAccess(useAuthStore.getState())).toEqual({ canView: false, canExport: false });
+  });
+
+  // The four impersonation rows of the design D5 table.
+  it.each([
+    ['platform', false, { canView: true, canExport: true }],
+    ['platform', true, { canView: true, canExport: false }],
+    ['partner', false, { canView: false, canExport: false }],
+    [null, false, { canView: false, canExport: false }],
+  ] as const)(
+    'auditAccess_ShouldMatchTheD5Table_WhenImpersonating (type %s, readOnly %s)',
+    (type, readOnly, expected) => {
+      signIn(type);
+      impersonate(readOnly);
+      expect(auditAccess(useAuthStore.getState())).toEqual(expected);
+    },
+  );
+
+  it('auditAccess_ShouldReturnToThePermissions_WhenAPartnerImpersonationEnds', () => {
+    signIn('partner');
+    impersonate(false);
+    useAuthStore.getState().endImpersonation();
+    expect(auditAccess(useAuthStore.getState())).toEqual({ canView: true, canExport: true });
   });
 });
