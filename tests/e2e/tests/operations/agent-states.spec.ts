@@ -1,5 +1,8 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { skipWithoutProLicence } from '../../helpers/licence';
+import { authenticatedPage, establishSession } from '../../helpers/auth-session';
+import { API_BASE, DEMO_AGENT, DEMO_SUPERVISOR } from '../../helpers/credentials';
+import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
 test.describe('Agent States', () => {
   test.beforeEach(async ({ demoAdminPage: page }) => {
@@ -28,5 +31,34 @@ test.describe('Agent States', () => {
     await page.getByTestId('sidebar-link-agents').click();
     await expect(page).toHaveURL(/\/operations\/agents/);
     await expect(page.getByTestId('agent-states-page')).toBeVisible();
+  });
+
+  // Web #638: a supervisor cannot read the admin agent list, so the page listed nobody.
+  test('supervisor sees the demo agent on the roster', async ({ browser }) => {
+    skipOnPlatformUpTo('v2.44.0', 'the agent roster route');
+
+    const agentContext = await browser.newContext();
+    const supervisorPage = await authenticatedPage(browser, DEMO_SUPERVISOR);
+    try {
+      const login = await establishSession(agentContext, DEMO_AGENT);
+      const me = await agentContext.request.get(`${API_BASE}/api/v1/agents/me`, {
+        headers: { Authorization: `Bearer ${login.accessToken}` },
+      });
+      expect(me.status()).toBe(200);
+      const { agentId } = (await me.json()) as { agentId: string };
+
+      await supervisorPage.goto('/operations/agents');
+      await expect(supervisorPage.getByTestId('agent-states-error')).toHaveCount(0);
+      await expect(supervisorPage.getByTestId(`agent-name-${agentId}`)).toBeVisible();
+      await expect(supervisorPage.getByTestId(`agent-team-${agentId}`)).toBeVisible();
+      await expect(supervisorPage.getByTestId(`agent-state-${agentId}`)).toHaveAttribute(
+        'data-state',
+        /^(Offline|Available|Busy|Break|Lunch|Training|ACW|DND)$/,
+      );
+      await expect(supervisorPage.getByTestId(`agent-since-${agentId}`)).toBeVisible();
+    } finally {
+      await supervisorPage.context().close();
+      await agentContext.close();
+    }
   });
 });

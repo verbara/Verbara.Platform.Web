@@ -294,21 +294,3 @@ export function useForceOffline() {
     onError: (err: Error) => toast.error(err.message),
   });
 }
-
-export function useUpdateAgentStateAdmin() {
-  const qc = useQueryClient();
-  const { t } = useTranslation('common');
-  return useMutation({
-    mutationFn: ({ agentId, state }: { agentId: string; state: string }) =>
-      customFetch<void>({
-        url: `/api/v1/admin/agents/${agentId}`,
-        method: 'PUT',
-        data: { status: state },
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['agents'] });
-      toast.success(t('toasts.agents.agentStateUpdated'));
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
-}

@@ -54,7 +54,11 @@ export function AgentStatusSelector() {
   const isPending = !!pendingStatus;
 
   return (
-    <div className="flex flex-col gap-1" data-testid="agent-status-selector-root">
+    <div
+      className="flex flex-col gap-1"
+      data-testid="agent-status-selector-root"
+      data-agent-state={current.value}
+    >
       <Select
         value={current.value}
         onValueChange={(newState) => {
@@ -87,7 +91,11 @@ export function AgentStatusSelector() {
         </SelectTrigger>
         <SelectContent align="start">
           {AGENT_STATUSES.map((status) => (
-            <SelectItem key={status.value} value={status.value}>
+            <SelectItem
+              key={status.value}
+              value={status.value}
+              data-testid={`agent-status-option-${status.value}`}
+            >
               <StatusDot color={status.color} />
               {t(status.labelKey)}
             </SelectItem>

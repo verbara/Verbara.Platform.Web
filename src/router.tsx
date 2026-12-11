@@ -976,9 +976,11 @@ export const router = createBrowserRouter([
           {
             path: 'agents',
             element: (
-              <LazyLoad>
-                <AgentStatesPage />
-              </LazyLoad>
+              <PermissionGuard requires="contacts:conversation:monitor" redirect>
+                <LazyLoad>
+                  <AgentStatesPage />
+                </LazyLoad>
+              </PermissionGuard>
             ),
           },
           {

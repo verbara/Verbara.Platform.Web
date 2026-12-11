@@ -1,88 +1,107 @@
-import { test as base, expect } from '@playwright/test';
-import { authenticatedPage as authenticate } from '../../helpers/auth-session';
-import { DEMO_SUPERVISOR, DEMO_AGENT } from '../../helpers/credentials';
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  establishSession,
+  authenticatedPage as authenticate,
+  waitForAppReady,
+} from '../../helpers/auth-session';
+import { API_BASE, DEMO_SUPERVISOR, DEMO_AGENT } from '../../helpers/credentials';
+import { skipOnPlatformUpTo } from '../../helpers/platform-version';
 
 /**
- * Plan 32C Sprint 6 · T37 — Realtime presence
+ * Realtime agent states (change supervisors-read-the-agent-roster, Web #638).
  *
- * Two browser contexts: a supervisor watching the agent-states page and an
- * agent driving state transitions from their own workspace. The supervisor's
- * table row should repaint within ~3s of every agent state change — driven by
- * SignalR `OnPresenceUpdated` broadcasts fanned out by PresenceFanoutService
- * (Pro 1.7.2-pro).
+ * Two browser contexts: a supervisor on the Agent States page and the demo agent changing its state
+ * from its workspace's state menu. Platform publishes `OnAgentStateChanged` to the tenant group;
+ * the page refetches the roster on it, so the row's state and "since" are the roster's, within 3 s.
  *
- * These tests require the full stack (Platform API + demo seed + SignalR).
- * Run with `E2E_FULL_STACK=true npx playwright test`.
+ * Precondition before each change (audit round 2, F1): the agent has no pending pause and owns no
+ * work (`activeWorkCount` 0 on `GET /agents/me`). Otherwise Platform defers the pause, the state
+ * does not change and no event is sent.
+ *
+ * No logout test: the liveness reaper writes `Offline` 55-69 s after the agent's browser closes
+ * (cell 0.2 (l)), so the test would wait over a minute and leave the shared demo agent `Offline`
+ * for the specs after it. The reaper's event is measured by that cell instead.
+ *
+ * Needs the full stack (Platform API + demo seed + Realtime): `E2E_FULL_STACK=true`.
  */
 
 const SHOULD_RUN = process.env.E2E_FULL_STACK === 'true';
+const WITHIN = { timeout: 3_000 };
 
-base.describe('Realtime presence (SignalR fanout)', () => {
+interface AgentMe {
+  agentId: string;
+  state: string;
+  pendingState: string | null;
+  activeWorkCount: number;
+}
+
+async function readMe(request: APIRequestContext, token: string): Promise<AgentMe> {
+  const response = await request.get(`${API_BASE}/api/v1/agents/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as AgentMe;
+}
+
+/** Fails the test before a change whose pause Platform would defer. */
+async function expectNoPendingPauseNorWork(request: APIRequestContext, token: string) {
+  const me = await readMe(request, token);
+  expect(me.pendingState, 'the agent has a pending pause').toBeNull();
+  expect(me.activeWorkCount, 'the agent owns active work').toBe(0);
+  return me;
+}
+
+async function pickState(agentPage: Page, option: string, expected: string) {
+  await agentPage.getByTestId('agent-status-selector').click();
+  await agentPage.getByTestId(`agent-status-option-${option}`).click();
+  await expect(agentPage.getByTestId('agent-status-selector-root')).toHaveAttribute(
+    'data-agent-state',
+    expected,
+  );
+}
+
+base.describe('Realtime agent states', () => {
   base.skip(
     !SHOULD_RUN,
-    'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform + Pro SignalR + demo seed)',
-  );
-  base.fixme(
-    true,
-    'Web #638: the Agent States page reads an admin-only route, so the supervisor sees no agents',
+    'requires E2E_FULL_STACK=true with docker-compose.full.yml (Platform + Realtime + demo seed)',
   );
 
-  base('supervisor sees agent presence transition within 3s', async ({ browser }) => {
+  base('supervisor sees the agent state transition within 3s', async ({ browser }) => {
+    skipOnPlatformUpTo('v2.44.0', 'the agent roster route');
+
     const supervisorPage = await authenticate(browser, DEMO_SUPERVISOR);
-    const agentPage = await authenticate(browser, DEMO_AGENT);
+    const agentContext = await browser.newContext();
+    const login = await establishSession(agentContext, DEMO_AGENT);
+    const agentPage = await agentContext.newPage();
 
     try {
-      await supervisorPage.goto('/operations/agents');
-      await expect(supervisorPage.getByTestId('agent-states-table')).toBeVisible();
-
-      const agentRow = supervisorPage
-        .getByTestId('agent-states-table')
-        .getByRole('row')
-        .filter({ hasText: /demo agent/i });
-
-      await expect(agentRow).toBeVisible();
+      const me = await expectNoPendingPauseNorWork(agentContext.request, login.accessToken);
+      const state = supervisorPage.getByTestId(`agent-state-${me.agentId}`);
+      const since = supervisorPage.getByTestId(`agent-since-${me.agentId}`);
 
       await agentPage.goto('/agent');
+      await waitForAppReady(agentPage);
+      if (me.state !== 'Available') await pickState(agentPage, 'available', 'available');
 
-      // Agent toggles presence to Away via the in-app state selector.
-      await agentPage.getByRole('button', { name: /available/i }).click();
-      await agentPage.getByRole('menuitem', { name: /away/i }).click();
-
-      // Supervisor should see the transition without refresh, via hub broadcast.
-      await expect(agentRow.getByText(/away/i)).toBeVisible({ timeout: 3_000 });
-
-      // Round trip: back to Available
-      await agentPage.getByRole('button', { name: /away/i }).click();
-      await agentPage.getByRole('menuitem', { name: /available/i }).click();
-
-      await expect(agentRow.getByText(/available/i)).toBeVisible({ timeout: 3_000 });
-    } finally {
-      await supervisorPage.context().close();
-      await agentPage.context().close();
-    }
-  });
-
-  base('supervisor table clears presence when agent logs out', async ({ browser }) => {
-    const supervisorPage = await authenticate(browser, DEMO_SUPERVISOR);
-    const agentPage = await authenticate(browser, DEMO_AGENT);
-
-    try {
       await supervisorPage.goto('/operations/agents');
-      await agentPage.goto('/agent');
+      await expect(state).toHaveAttribute('data-state', 'Available');
+      const sinceAtStart = await since.getAttribute('data-state-changed-at');
 
-      const agentRow = supervisorPage
-        .getByTestId('agent-states-table')
-        .getByRole('row')
-        .filter({ hasText: /demo agent/i });
+      // Available → Break
+      await expectNoPendingPauseNorWork(agentContext.request, login.accessToken);
+      await pickState(agentPage, 'on_break', 'on_break');
+      await expect(state).toHaveAttribute('data-state', 'Break', WITHIN);
+      await expect(since).not.toHaveAttribute('data-state-changed-at', sinceAtStart ?? '', WITHIN);
+      const sinceOnBreak = await since.getAttribute('data-state-changed-at');
 
-      await expect(agentRow.getByText(/available/i)).toBeVisible({ timeout: 3_000 });
-
-      // Close agent context — SignalR OnDisconnectedAsync fires the offline delta.
-      await agentPage.context().close();
-
-      await expect(agentRow.getByText(/offline/i)).toBeVisible({ timeout: 5_000 });
+      // Break → Available
+      await expectNoPendingPauseNorWork(agentContext.request, login.accessToken);
+      await pickState(agentPage, 'available', 'available');
+      await expect(state).toHaveAttribute('data-state', 'Available', WITHIN);
+      await expect(since).not.toHaveAttribute('data-state-changed-at', sinceOnBreak ?? '', WITHIN);
     } finally {
       await supervisorPage.context().close();
+      await agentContext.close();
     }
   });
 });

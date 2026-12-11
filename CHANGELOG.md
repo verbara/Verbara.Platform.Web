@@ -30,6 +30,25 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Supervisors and managers see their agents on Agent States (#638) (supervisors-read-the-agent-roster).** The page
+  read the admin agent list, which only an admin may read, so a supervisor saw "No agents found.". It now reads
+  Platform's agent roster (`GET /api/v1/roster/agents`, every page of it) and shows each agent's name, team, state
+  and the time since its state last changed (a dash when Platform does not know it yet). The row follows a state
+  change without a reload: the page re-reads the roster on each agent state event, and no longer subscribes to
+  per-agent presence, whose state and heartbeat time do not follow an agent's work state. When the roster cannot be
+  read the page shows an error instead of an empty table: against a Platform older than v2.45.0 it says the console
+  needs that version, and any other failure offers a retry. **Requires Platform v2.45.0 or later.**
+  - Removed from the page, none of which did anything there: the per-row state selector, the "Force Offline" and
+    "View Conversations" actions (they only showed a message) and the Conversations column (always 0). Changing an agent's state or forcing it offline stays on the admin agent pages.
+  - `/operations/agents` now requires `contacts:conversation:monitor`, like `/operations/monitor`, and its sidebar
+    link is shown only to a user who holds it. A user with the `agent` role template, which holds
+    `reporting:realtime:view` only, no longer reaches the page and is redirected.
+  - The Monitor > Stuck work reassign menu lists its queues and agents from the transfer-target routes instead of
+    the admin lists, so a supervisor sees targets there too; offline agents stay hidden.
+  - The `realtime-presence` E2E spec runs again: it drives the demo agent Available → Break → Available from its
+    workspace and checks the supervisor's row within 3 s, after checking the agent has no pending pause and no work.
+    A new spec checks that the demo supervisor sees the demo agent. The E2E stack runs Platform v2.45.0.
+
 - **The contact history E2E test runs again and follows the living spec (contact-history-live-message-test).** Its
   live-message step expected no `/history` read, but the spec has the console re-read `/history` for a live message,
   whose frame carries the channel name instead of the text, so the bubble shows the stored text (#524). The step now

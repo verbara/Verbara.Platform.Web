@@ -1,43 +1,31 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createColumnHelper } from '@tanstack/react-table';
-import { Ellipsis, UserX, MessageSquare } from 'lucide-react';
-import { toast } from 'sonner';
 import { PageHeader } from '@/core/ui/page-header';
 import { DataTable } from '@/core/ui/data-table';
 import { Button } from '@/core/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/core/ui/select';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/core/ui/dropdown-menu';
-import { PermissionGuard } from '@/core/auth/permission-guard';
 import { useFormatDate } from '@/core/i18n/use-format';
-import {
-  useAgentStateStore,
-  type AgentState,
-  type AgentPresence,
-} from '@/operations/stores/agent-state-store';
-import { useAgents, useUpdateAgentStateAdmin, type Agent } from '@/core/api/hooks/use-agents';
-import { invokeHub } from '@/core/realtime';
-import { useRealtimeStore } from '@/core/stores/realtime-store';
+import { isApiError } from '@/core/api/api-error';
+import { useAgentRoster, type AgentRosterItem } from '@/core/api/hooks/use-agent-roster';
+import { useAgentStateStream } from '@/core/api/hooks/use-agent-state-stream';
+import type { AgentPresence } from '@/operations/stores/agent-state-store';
 
-function toAgentState(a: Agent): AgentState {
-  return {
-    agentId: a.id,
-    name: a.displayName,
-    team: a.teamName ?? '',
-    // `Agent.state` is now the generated `AgentState` enum (PascalCase) after the
-    // openapi-response adoption; the presence view-model uses a distinct lowercase
-    // `AgentPresence` union, so bridge through `unknown` (the runtime value is
-    // normalized downstream by the presence store).
-    state: (a.state as unknown as AgentPresence) ?? 'offline',
-    stateChangedAt: a.createdAt,
-    conversationCount: 0,
-  };
-}
+/** The first Platform release that serves `GET /api/v1/roster/agents` (design D8). */
+export const MINIMUM_PLATFORM_VERSION = '2.45.0';
+
+type RosterState = AgentRosterItem['state'];
+
+/** The badge each roster state wears: the roster's PascalCase state, mapped in one place (design D6). */
+const presenceOf: Record<RosterState, AgentPresence> = {
+  Offline: 'offline',
+  Available: 'available',
+  Busy: 'busy',
+  Break: 'on_break',
+  Lunch: 'on_break',
+  Training: 'training',
+  ACW: 'wrap_up',
+  DND: 'away',
+};
 
 const stateColors: Record<AgentPresence, string> = {
   available: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
@@ -50,76 +38,42 @@ const stateColors: Record<AgentPresence, string> = {
   training: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
 };
 
-const columnHelper = createColumnHelper<AgentState>();
-
-function StateChangeCell({ agent }: { readonly agent: AgentState }) {
-  const updateState = useUpdateAgentStateAdmin();
-
-  return (
-    <PermissionGuard requires="contacts:conversation:monitor">
-      <Select
-        value={agent.state}
-        onValueChange={(newState) => {
-          if (newState) updateState.mutate({ agentId: agent.agentId, state: newState });
-        }}
-      >
-        <SelectTrigger className="h-7 w-28 text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="available">Available</SelectItem>
-          <SelectItem value="away">Away</SelectItem>
-          <SelectItem value="on_break">Break</SelectItem>
-          <SelectItem value="offline">Offline</SelectItem>
-        </SelectContent>
-      </Select>
-    </PermissionGuard>
-  );
+/** A state the console does not know yet still renders, as itself and in the offline colors. */
+function badgeClass(state: RosterState): string {
+  return stateColors[presenceOf[state] ?? 'offline'];
 }
 
+const columnHelper = createColumnHelper<AgentRosterItem>();
+
+/**
+ * Agent States (change supervisors-read-the-agent-roster): the tenant's agents from the monitoring
+ * roster, and only from it. An `OnAgentStateChanged` event invalidates the roster (through
+ * `useAgentStateStream`), so the state and "since" of a row are always those of a fresh read.
+ */
 export default function AgentStatesPage() {
   const { t } = useTranslation('operations');
   const { formatRelative } = useFormatDate();
-  const { agents, setAgents } = useAgentStateStore();
-  const { data: apiAgents } = useAgents();
-  const presences = useRealtimeStore((s) => s.agentPresences);
-  const connectionState = useRealtimeStore((s) => s.connectionState);
-
-  useEffect(() => {
-    if (!apiAgents) return;
-    const merged = apiAgents.map((a) => {
-      const base = toAgentState(a);
-      const snap = presences[a.id];
-      if (!snap || snap.state === 'unknown') return base;
-      return { ...base, state: snap.state as AgentPresence, stateChangedAt: snap.lastHeartbeat };
-    });
-    setAgents(merged);
-  }, [apiAgents, presences, setAgents]);
-
-  useEffect(() => {
-    if (connectionState !== 'connected') return;
-    if (!apiAgents || apiAgents.length === 0) return;
-
-    const agentIds = apiAgents.map((a) => a.id);
-    for (const id of agentIds) {
-      invokeHub('SubscribeToAgentPresenceAsync', id).catch(() => undefined);
-    }
-    return () => {
-      for (const id of agentIds) {
-        invokeHub('UnsubscribeFromAgentPresenceAsync', id).catch(() => undefined);
-      }
-    };
-  }, [apiAgents, connectionState]);
+  const roster = useAgentRoster();
+  useAgentStateStream();
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor('name', {
+      columnHelper.accessor('displayName', {
         header: () => t('agent_states.name'),
-        cell: (info) => <span className="font-medium text-foreground">{info.getValue()}</span>,
+        cell: (info) => (
+          <span
+            className="font-medium text-foreground"
+            data-testid={`agent-name-${info.row.original.id}`}
+          >
+            {info.getValue()}
+          </span>
+        ),
       }),
-      columnHelper.accessor('team', {
+      columnHelper.accessor('teamName', {
         header: () => t('agent_states.team'),
-        cell: (info) => info.getValue(),
+        cell: (info) => (
+          <span data-testid={`agent-team-${info.row.original.id}`}>{info.getValue() ?? '—'}</span>
+        ),
       }),
       columnHelper.accessor('state', {
         header: () => t('agent_states.state'),
@@ -127,32 +81,29 @@ export default function AgentStatesPage() {
           const state = info.getValue();
           return (
             <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${stateColors[state]}`}
+              data-testid={`agent-state-${info.row.original.id}`}
+              data-state={state}
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${badgeClass(state)}`}
             >
-              {state.replace('_', ' ')}
+              {t(`agent_states.states.${state}`, { defaultValue: state })}
             </span>
           );
         },
       }),
       columnHelper.accessor('stateChangedAt', {
         header: () => t('agent_states.duration'),
-        cell: (info) => (
-          <span className="text-muted-foreground">{formatRelative(info.getValue())}</span>
-        ),
-      }),
-      columnHelper.accessor('conversationCount', {
-        header: () => t('agent_states.conversations'),
-        cell: (info) => info.getValue(),
-      }),
-      columnHelper.display({
-        id: 'changeState',
-        header: () => '',
-        cell: ({ row }) => <StateChangeCell agent={row.original} />,
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: () => '',
-        cell: ({ row }) => <AgentActions agent={row.original} />,
+        cell: (info) => {
+          const changedAt = info.getValue();
+          return (
+            <span
+              className="text-muted-foreground"
+              data-testid={`agent-since-${info.row.original.id}`}
+              data-state-changed-at={changedAt ?? ''}
+            >
+              {changedAt ? formatRelative(changedAt) : '—'}
+            </span>
+          );
+        },
       }),
     ],
     [t, formatRelative],
@@ -161,45 +112,44 @@ export default function AgentStatesPage() {
   return (
     <div className="space-y-6" data-testid="agent-states-page">
       <PageHeader title={t('agent_states.title')} />
-      <div data-testid="agent-states-table">
-        <DataTable
-          data={agents}
-          columns={columns}
-          searchPlaceholder={t('agent_states.name')}
-          noResultsMessage="No agents found."
-          virtualized
-        />
-      </div>
+      {roster.isError ? (
+        <RosterError error={roster.error} onRetry={() => void roster.refetch()} />
+      ) : (
+        <div data-testid="agent-states-table" data-loaded={roster.isSuccess ? 'true' : 'false'}>
+          <DataTable
+            data={roster.data ?? []}
+            columns={columns}
+            searchPlaceholder={t('agent_states.name')}
+            noResultsMessage={roster.isSuccess ? t('agent_states.empty') : ''}
+            virtualized
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-function AgentActions({ agent }: { readonly agent: AgentState }) {
+function RosterError({ error, onRetry }: { readonly error: Error; readonly onRetry: () => void }) {
   const { t } = useTranslation('operations');
+  const tooOld = isApiError(error) && error.status === 404;
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" />}>
-        <Ellipsis className="h-4 w-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          onSelect={() => {
-            toast.success(`${agent.name} forced offline`);
-          }}
-        >
-          <UserX className="mr-1.5 h-4 w-4" />
-          {t('agent_states.force_offline')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            toast.info(`Viewing conversations for ${agent.name}`);
-          }}
-        >
-          <MessageSquare className="mr-1.5 h-4 w-4" />
-          {t('agent_states.view_conversations')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div
+      role="alert"
+      data-testid="agent-states-error"
+      data-error-kind={tooOld ? 'platform-too-old' : 'failed'}
+      className="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+    >
+      {tooOld ? (
+        <p>{t('agent_states.error_platform_too_old', { version: MINIMUM_PLATFORM_VERSION })}</p>
+      ) : (
+        <div className="flex items-center justify-between gap-4">
+          <p>{t('agent_states.error_failed')}</p>
+          <Button variant="outline" size="sm" data-testid="agent-states-retry" onClick={onRetry}>
+            {t('agent_states.retry')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
