@@ -62,7 +62,15 @@ async function settle() {
   });
 }
 
-async function renderAppAt(entry: string) {
+/**
+ * The app's router, imported once before any test starts. Importing it loads the shell and every eagerly imported
+ * module: 1.2 s on an idle machine, up to 4.5 s under coverage on a busy runner (Web #436, #435). That is the
+ * file's setup, so it runs under the hook budget; the test itself takes about 50 ms and keeps the default budget.
+ */
+let router: Awaited<typeof import('@/router')>['router'];
+
+async function importAppRouterAt(entry: string) {
+  // The router is a browser router built at import time from `window.location`, so the entry is set first.
   window.history.replaceState(null, '', entry);
   // The shell's theme store reads `matchMedia` at import time; jsdom does not implement it.
   if (!window.matchMedia) {
@@ -77,8 +85,10 @@ async function renderAppAt(entry: string) {
         }) as unknown as MediaQueryList,
     );
   }
-  // The app's router is a browser router built at import time from `window.location`.
-  const { router } = await import('@/router');
+  ({ router } = await import('@/router'));
+}
+
+async function renderApp() {
   const i18n = await createI18n();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -88,10 +98,12 @@ async function renderAppAt(entry: string) {
       </I18nextProvider>
     </QueryClientProvider>,
   );
-  return router;
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(async () => {
+  server.listen({ onUnhandledRequest: 'error' });
+  await importAppRouterAt(RESET_ENTRY);
+});
 afterAll(() => server.close());
 
 beforeEach(() => {
@@ -130,7 +142,7 @@ afterEach(() => {
 
 describe('ResetPasswordPage without a session', () => {
   it('reset_ShouldStayOnTheResetPageAndSubmit_WhenThePolicyCannotBeFetchedAnonymously', async () => {
-    const router = await renderAppAt(RESET_ENTRY);
+    await renderApp();
     await settle();
 
     // No sign-out redirect: the browser is still on the reset page with its form.
@@ -150,7 +162,5 @@ describe('ResetPasswordPage without a session', () => {
     expect(resetBodies[0]).toEqual({ token: 'ab+cd/ef+gh==', newPassword: NEW_PASSWORD });
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(assignedHref).toBeNull();
-    // It imports the whole app router, every route and module, which under coverage instrumentation on a busy
-    // runner sits right at the 5 s default (5016 ms in CI, Web #436); the steps themselves are fast.
-  }, 20_000);
+  });
 });
