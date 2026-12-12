@@ -55,12 +55,14 @@ function allSent(type: string): Sent[] {
 }
 
 const realSubtle = crypto.subtle;
+/** Taken before any test installs a fake clock, so `settle` still waits on real time under one. */
+const realSetTimeout = globalThis.setTimeout;
 
 /** Lets the digests and the forget exchanges finish: each round goes through the same worker the digests use. */
 async function settle() {
   for (let i = 0; i < 6; i++) {
     await realSubtle.digest('SHA-256', new Uint8Array(1));
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await new Promise((resolve) => realSetTimeout(resolve, 2));
   }
 }
 
@@ -129,6 +131,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(apis.splice(0).map((a) => a.destroy()));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -263,6 +266,11 @@ describe('the forget table, on init', () => {
   });
 
   it('Open_ShouldCreateTheFrame_OnlyAfterTheForgetHasFinished', async () => {
+    // The forget ends on its 20 ms timeout. On the real clock that timeout raced `settle` below, and lost
+    // whenever the machine was slow (24 of 100 runs under CPU starvation, verbara-meta WEB-LAB-11): the
+    // first assertion then saw the chat frame instead of the hidden one. On a fake clock it fires only
+    // when the test moves time.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     localStorage.setItem(VISITOR, 'v-a');
     localStorage.setItem(RECORD, await subjectMac(TENANT, A));
     frameAnswersForget = false;
@@ -275,6 +283,7 @@ describe('the forget table, on init', () => {
     expect(forgetting).toHaveLength(1);
     expect(forgetting[0]!.style.display).toBe('none');
 
+    await vi.advanceTimersByTimeAsync(20);
     await vi.waitFor(() => expect(forgetting[0]!.isConnected).toBe(false));
     await vi.waitFor(() => expect(frames()).toHaveLength(1));
     expect(frames()[0]!.style.display).toBe('block');
