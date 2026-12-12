@@ -61,6 +61,7 @@ async function load(): Promise<Loaded> {
  */
 async function settle(turns = 10): Promise<void> {
   for (let i = 0; i < turns; i++) {
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }

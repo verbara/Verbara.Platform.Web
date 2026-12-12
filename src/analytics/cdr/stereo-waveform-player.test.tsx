@@ -259,6 +259,7 @@ describe('StereoWaveformPlayer', () => {
 
     seekRef.current?.(10);
     expect(ws.seekTo).toHaveBeenCalled();
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 0));
     expect(streamRequests()).toHaveLength(1);
   });
@@ -310,6 +311,7 @@ describe('StereoWaveformPlayer', () => {
 
     expect(await screen.findByTestId('recording-unsupported-state')).toBeInTheDocument();
     expect(screen.getByTestId('recording-download')).toBeInTheDocument();
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 0));
     expect(lastWaveSurfer().loadBlob).toHaveBeenCalledTimes(1);
     expect(streamRequests()).toHaveLength(1);
@@ -323,6 +325,7 @@ describe('StereoWaveformPlayer', () => {
 
     expect(await screen.findByTestId('recording-player-error')).toBeInTheDocument();
     expect(screen.queryByTestId('recording-unsupported-state')).not.toBeInTheDocument();
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 0));
     expect(streamRequests()).toHaveLength(2);
     expect(refreshRequests()).toHaveLength(1);

@@ -142,6 +142,7 @@ const refusalShown = () => screen.findByTestId('read-refusal');
 async function refetchAndSettle(qc: QueryClient, ...queryKeys: unknown[][]) {
   await act(async () => {
     await Promise.all(queryKeys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((done) => setTimeout(done, 0));
   });
 }

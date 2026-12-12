@@ -170,6 +170,7 @@ export class FakeTransport implements ITransport {
     if (delay === undefined) {
       await yieldMicrotasks();
     } else {
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise<void>((resolve) => setTimeout(resolve, delay));
     }
     this.onclose?.();

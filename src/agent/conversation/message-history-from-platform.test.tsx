@@ -81,6 +81,7 @@ describe('Agent Workspace message history from Platform', () => {
 
       await waitFor(() => expect(requests).toBe(1));
       await act(async () => {
+        // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
         for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
       });
 

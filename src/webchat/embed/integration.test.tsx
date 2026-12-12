@@ -173,6 +173,7 @@ describe('Integration — full visitor flow', () => {
     await waitFor(() => expect(FakeWebSocket.last).not.toBeNull(), { timeout: 3000 });
     // Let any request the session start would trigger settle before asserting.
     await act(async () => {
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -429,6 +430,7 @@ describe('Session start and resume (#426)', () => {
 
   async function settle() {
     await act(async () => {
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
@@ -894,6 +896,7 @@ describe('Session start and resume (#426)', () => {
 
     await act(async () => {
       answer(new Response('', { status: 404 }));
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -1028,6 +1031,7 @@ describe('Integration — the next visitor on the same browser', () => {
     renderFor('v2', { name: 'Ann', email: 'ann@x.com' });
     await waitFor(() => expect(FakeWebSocket.all.length).toBeGreaterThan(1), { timeout: 3000 });
     await act(async () => {
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 

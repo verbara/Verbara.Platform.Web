@@ -432,6 +432,7 @@ describe('ConversationStore', () => {
 
       expect(rows()[0]).toMatchObject({ id: NEWEST_ID, text: 'Coaching', type: 'system' });
       expect(rows()[0]?.pending).toBeUndefined();
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(invalidate).not.toHaveBeenCalled();
       invalidate.mockRestore();

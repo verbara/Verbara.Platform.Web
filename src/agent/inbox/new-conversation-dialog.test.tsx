@@ -330,6 +330,7 @@ describe('NewConversationDialog start (Platform 2.28.0)', () => {
 
     expect(screen.getByTestId('new-conv-submit-btn')).toBeDisabled();
     fireEvent.submit(screen.getByTestId('new-conversation-form'));
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 20));
     expect(createBodies).toHaveLength(0);
   });
@@ -592,6 +593,7 @@ describe('NewConversationDialog channels (agent-console-contract-debt)', () => {
   it('Channels_ShouldNotReadTheList_UntilTheDialogOpens', async () => {
     await renderReopenable({ startOpen: false });
 
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 20));
     expect(channelReads).toBe(0);
 
@@ -675,6 +677,7 @@ describe('NewConversationDialog channels (agent-console-contract-debt)', () => {
     expect(screen.getByTestId('new-conv-submit-btn')).toBeDisabled();
     expect(channelTrigger()).toBeDisabled();
     fireEvent.submit(screen.getByTestId('new-conversation-form'));
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 20));
     expect(createBodies).toHaveLength(0);
   });
