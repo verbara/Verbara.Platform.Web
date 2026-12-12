@@ -172,6 +172,7 @@ function holdInStore() {
 async function refetch(queryClient: QueryClient) {
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey: HISTORY_KEY });
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -180,6 +181,7 @@ async function loadEarlier() {
   fireEvent.click(await screen.findByTestId('history-load-earlier'));
   await waitFor(() => expect(historyReads).toContain(CURSOR));
   await act(async () => {
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -285,6 +287,7 @@ describe('MessageThread opens on the tail (5.1)', () => {
 
     await waitFor(() => expect(historyReads).toHaveLength(2));
     await act(async () => {
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(bucketIds()).toEqual([SECOND_ID, NEWEST_ID, NOTE_ID]);
@@ -557,6 +560,7 @@ describe('MessageThread while its first read is pending', () => {
       release(failure);
       await waitFor(() => expect(qc.isFetching()).toBe(0));
       await act(async () => {
+        // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
@@ -715,6 +719,7 @@ describe('MessageThread refusals (5.4, spec audit F2 and F3)', () => {
         expect(queryClient.getQueryState([...HISTORY_KEY, 'history'])?.error).toBeTruthy(),
       );
       await act(async () => {
+        // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 

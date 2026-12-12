@@ -108,6 +108,25 @@ export default defineConfig([
   },
   ...domainIsolation,
   {
+    // verbara-meta/ADR-0030 addendum 2026-12-12: a unit test that sleeps on the real clock races it, and a
+    // test that races real time owes a widened-window control under the heavy lock. Install a fake clock
+    // (vi.useFakeTimers) and move time instead. The sleeps that predate this rule carry a disable comment
+    // naming the addendum; a new one needs its own disable comment with a reason, and its test then owes the
+    // control.
+    files: ['**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "NewExpression[callee.name='Promise'] > :function CallExpression:matches([callee.name=/^(real)?setTimeout$/i], [callee.property.name='setTimeout'])",
+          message:
+            'A test that sleeps on the real clock races it (verbara-meta/ADR-0030 addendum 2026-12-12). Use vi.useFakeTimers() and move time; if the test must wait on real time, disable this line with a reason: the test then owes a widened-window control.',
+        },
+      ],
+    },
+  },
+  {
     // Playwright E2E fixtures use the `use` callback parameter, which the
     // react-hooks plugin mis-detects as a React hook. Tests also legitimately
     // type API helpers as `any` for flexibility — we type them surgically

@@ -11,6 +11,7 @@ describe('SessionChannel', () => {
       const received = await new Promise<SessionMessage | 'timeout'>((resolve) => {
         receiver.onMessage((msg) => resolve(msg));
         sender.post('logout');
+        // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
         setTimeout(() => resolve('timeout'), 500);
       });
 

@@ -62,6 +62,7 @@ const realSetTimeout = globalThis.setTimeout;
 async function settle() {
   for (let i = 0; i < 6; i++) {
     await realSubtle.digest('SHA-256', new Uint8Array(1));
+    // eslint-disable-next-line no-restricted-syntax -- settle() waits on real crypto.subtle work; the forget timeout runs on a fake clock, and this test's widened-window control is verbara-meta WEB-LAB-12
     await new Promise((resolve) => realSetTimeout(resolve, 2));
   }
 }

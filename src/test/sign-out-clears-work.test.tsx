@@ -168,6 +168,7 @@ describe('signing out', () => {
     act(() => useAuthStore.getState().logout());
     await act(async () => {
       answer('the previous person');
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((done) => setTimeout(done, 0));
     });
 

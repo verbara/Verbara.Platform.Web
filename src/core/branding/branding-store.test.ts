@@ -26,6 +26,7 @@ function deferredFetch() {
     pending.delete(url);
     resolve(response);
     // Let the lookup read the body and settle before the next release.
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     await new Promise((r) => setTimeout(r, 0));
   };
   return { fn, release };

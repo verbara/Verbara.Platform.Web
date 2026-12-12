@@ -251,6 +251,7 @@ describe('ConsentManagementPage, Bulk set DNC on the real contact hooks', () => 
     for (const id of [c3!, c2!]) {
       byId(id).release();
       // Let the settled answer run through the mutation and every render it causes.
+      // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
       await new Promise((r) => setTimeout(r, 50));
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.error).not.toHaveBeenCalled();

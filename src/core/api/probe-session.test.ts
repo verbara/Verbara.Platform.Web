@@ -333,6 +333,7 @@ describe('probeSession', () => {
 
     const probing = probeSession();
     const refreshing = refreshAccessToken();
+    // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     // Both would present the same rotating refresh cookie: only the probe's POST is out.
