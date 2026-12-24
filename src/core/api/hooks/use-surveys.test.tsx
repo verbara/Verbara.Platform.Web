@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as client from '@/core/api/client';
 
 vi.mock('@/core/api/client', () => ({ customFetch: vi.fn() }));
@@ -240,12 +242,16 @@ describe('useToggleSurveyActive', () => {
 
 describe('useSurveySummary', () => {
   it('should fetch survey summary', async () => {
-    const mockData = { surveyId: 's1', surveyName: 'CSAT', totalResponses: 100, avgScore: 4.2 };
+    // The body a running Platform served (survey-average-card-reads-the-served-field, task 0.1).
+    const mockData = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'tests/fixtures/contracts/survey-score-summary.v1.json'), 'utf-8'),
+    ).scored;
     vi.mocked(client.customFetch).mockResolvedValue(mockData);
 
     const { result } = renderHook(() => useSurveySummary('s1'), { wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual(mockData);
     expect(client.customFetch).toHaveBeenCalledWith({
       url: '/api/v1/analytics/surveys/s1/summary',
       method: 'GET',
