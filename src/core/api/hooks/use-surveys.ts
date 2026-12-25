@@ -33,14 +33,9 @@ export interface Survey {
   questions: SurveyQuestion[];
 }
 
-/** KEEP hand-written: no matching generated schema — the generated `SurveyScoreSummary` is a
- *  different shape (`averageScore`/`promoters`/`npsScore`, no `surveyId`/`surveyName`). */
-export interface SurveySummary {
-  surveyId: string;
-  surveyName: string;
-  totalResponses: number;
-  avgScore: number | null;
-}
+/** The body of `GET /analytics/surveys/{id}/summary`, as Platform serves it. `averageScore` is
+ *  `0` when `totalResponses` is `0`. */
+export type SurveyScoreSummary = components['schemas']['SurveyScoreSummary'];
 
 /** KEEP hand-written: no generated counterpart. */
 export interface SurveyAnswer {
@@ -146,7 +141,7 @@ export function useSurveySummary(surveyId: string | undefined) {
   return useQuery({
     queryKey: ['survey-summary', surveyId],
     queryFn: () =>
-      customFetch<SurveySummary>({
+      customFetch<SurveyScoreSummary>({
         url: `/api/v1/analytics/surveys/${surveyId}/summary`,
         method: 'GET',
       }),
