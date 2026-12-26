@@ -12,7 +12,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **The Survey Results average-score card shows the score Platform serves
-  (survey-average-card-reads-the-served-field).** The card read `avgScore`, a member the summary body of
+  (#677) (survey-average-card-reads-the-served-field).** The card read `avgScore`, a member the summary body of
   `GET /analytics/surveys/{id}/summary` never carries, so it always showed `—`. It now reads `averageScore`, typed by
   the generated `SurveyScoreSummary`, and shows `—` only when the survey has no responses (Platform reports `0` then).
   The regression test runs on bodies captured from Platform v2.41.0 by digest.
