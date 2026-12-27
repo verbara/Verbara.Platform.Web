@@ -1,0 +1,12 @@
+{
+  "_comment": "Wire bodies of GET /api/v1/analytics/surveys/{id}/summary captured verbatim from a running Platform (survey-average-card-reads-the-served-field, task 0.1). scored: a CSAT survey with three responses scored 4, 5 and 5. empty: a CSAT survey with no responses (negative control). Platform omits the null NPS members (promoters, passives, detractors, npsScore) for a CSAT survey.",
+  "_source": "verbara-lab web/full-stack-lab, run 2026-12-24-c8178798 (2026-12-24), PLATFORM_IMAGES=release: ghcr.io/verbara/platform/api:v2.41.0@sha256:2ffb7f23f8abffd2dc7d8456c4af596f7f7c837b8a011af07b73009060548b6a (cosign verified, revision 0092c6db278af043a4b293774014ed6585015aba)",
+  "scored": {
+    "totalResponses": 3,
+    "averageScore": 4.666666666666667
+  },
+  "empty": {
+    "totalResponses": 0,
+    "averageScore": 0
+  }
+}

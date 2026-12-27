@@ -23,13 +23,19 @@ interface KpiCardProps {
   label: string;
   value: string | number;
   sub?: string;
+  testId?: string;
 }
 
-function KpiCard({ label, value, sub }: KpiCardProps) {
+function KpiCard({ label, value, sub, testId }: KpiCardProps) {
   return (
-    <div className="rounded-lg border bg-card p-4 shadow-sm">
+    <div className="rounded-lg border bg-card p-4 shadow-sm" data-testid={testId}>
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-3xl font-bold tabular-nums text-foreground">{value}</p>
+      <p
+        className="mt-1 text-3xl font-bold tabular-nums text-foreground"
+        data-testid={testId ? `${testId}-value` : undefined}
+      >
+        {value}
+      </p>
       {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
@@ -221,10 +227,10 @@ export default function SurveyResultsPage() {
             />
             <KpiCard
               label={t('surveys.avgScore')}
+              testId="survey-avg-score"
               value={
-                summary?.avgScore !== null && summary?.avgScore !== undefined
-                  ? summary.avgScore.toFixed(1)
-                  : '—'
+                // Platform reports averageScore 0 when there are no responses: no score, not 0.0.
+                summary && summary.totalResponses > 0 ? summary.averageScore.toFixed(1) : '—'
               }
             />
             <KpiCard
