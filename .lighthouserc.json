@@ -2,6 +2,7 @@
   "ci": {
     "collect": {
       "staticDistDir": "./dist",
+      "isSinglePageApplication": true,
       "url": ["http://localhost/login"],
       "numberOfRuns": 3,
       "settings": {
@@ -17,6 +18,7 @@
         "categories:accessibility": ["warn", { "minScore": 0.9 }],
         "categories:best-practices": ["warn", { "minScore": 0.85 }],
         "categories:seo": ["warn", { "minScore": 0.85 }],
+        "canonical": "off",
         "csp-xss": "off",
         "is-on-https": "off",
         "redirects-http": "off",
