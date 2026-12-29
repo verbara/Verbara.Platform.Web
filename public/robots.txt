@@ -1,0 +1,6 @@
+# The console is a private application: nothing here is for a search index.
+# The WebChat widget runs inside other sites, whose pages crawlers render, so its files stay readable.
+User-agent: *
+Allow: /webchat/v1/
+Allow: /webchat/embed/
+Disallow: /

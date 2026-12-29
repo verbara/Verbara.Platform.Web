@@ -7,7 +7,7 @@
       "numberOfRuns": 3,
       "settings": {
         "preset": "desktop",
-        "skipAudits": ["uses-http2", "canonical"],
+        "skipAudits": ["uses-http2", "canonical", "is-crawlable"],
         "throttlingMethod": "simulate"
       }
     },
@@ -19,6 +19,7 @@
         "categories:best-practices": ["warn", { "minScore": 0.85 }],
         "categories:seo": ["warn", { "minScore": 0.85 }],
         "canonical": "off",
+        "is-crawlable": "off",
         "csp-xss": "off",
         "is-on-https": "off",
         "redirects-http": "off",
