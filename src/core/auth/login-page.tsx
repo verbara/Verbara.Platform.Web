@@ -299,7 +299,7 @@ export function LoginPage() {
   // MFA verification modal
   if (mfaPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4">
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4">
         <div className="w-full max-w-sm" data-testid="login-mfa-section">
           <MfaVerify
             mfaToken={mfaPending.mfaToken}
@@ -314,12 +314,12 @@ export function LoginPage() {
             }}
           />
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4">
+    <main className="relative flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4">
       <div className="absolute right-4 top-4">
         <LanguageSwitcher variant="icon" />
       </div>
@@ -546,6 +546,6 @@ export function LoginPage() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

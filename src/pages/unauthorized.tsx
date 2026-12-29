@@ -12,7 +12,7 @@ export default function UnauthorizedPage() {
   const role = useAuthStore((s) => s.user?.role);
 
   return (
-    <div
+    <main
       data-testid="unauthorized-page"
       className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4"
     >
@@ -25,6 +25,6 @@ export default function UnauthorizedPage() {
           {t('errors.go_home')}
         </Button>
       </div>
-    </div>
+    </main>
   );
 }
