@@ -5,7 +5,7 @@ import {
   LogLevel,
 } from '@microsoft/signalr';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken } from '@/core/api/client';
 import { queryClient } from '@/core/api/query-client';
 import {
   useRealtimeStore,
@@ -170,9 +170,9 @@ function normalizePresenceState(raw: string): PresenceStateValue {
  *
  * When that token has expired it refreshes first. That is the normal path at Platform's expiry
  * close, not an edge case: the proactive refresh is a no-op under Web Locks, so on a page that made
- * no API call in the token's last 30 s the token has expired when the close arrives. A failed
- * refresh throws, which fails this attempt and leaves the library's retry policy in charge; the
- * hub never connects with a token it knows is stale.
+ * no API call in the token's last 30 s the token has expired when the close arrives. A refresh that
+ * brings no token throws, which fails this attempt and leaves the library's retry policy in charge;
+ * the hub never connects with a token it knows is stale.
  *
  * During an impersonation it never refreshes: the refresh cookie is the operator's, and the shared
  * refresh path would install the operator's own token next to the impersonated tenant (the gap
@@ -187,9 +187,9 @@ async function currentAccessToken(): Promise<string> {
   }
   if (!auth.isTokenExpired() || auth.impersonation?.active) return auth.accessToken;
 
-  const refreshed = await refreshAccessToken();
+  const outcome = await renewAccessToken();
   const token = useAuthStore.getState().accessToken;
-  if (!refreshed || !token) {
+  if (outcome !== 'renewed' || !token) {
     throw new Error('The access token could not be refreshed; the hub connection attempt failed.');
   }
   return token;

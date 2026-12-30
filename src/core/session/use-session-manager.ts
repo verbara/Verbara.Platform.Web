@@ -54,7 +54,7 @@ export interface SessionManagerOptions {
    * re-broadcast — the originating tab already told everyone.
    */
   onRemoteLogout: () => void;
-  /** Proactively refresh the token (wired to `refreshAccessToken` by the caller). */
+  /** Proactively refresh the token (wired to `renewAccessToken` by the caller). */
   onRefresh: () => void | Promise<unknown>;
   /** Cross-tab bus. Defaults to a fresh {@link SessionChannel} owned (and closed) by the hook. */
   channel?: SessionChannel;

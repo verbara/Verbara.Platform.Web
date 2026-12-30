@@ -267,7 +267,7 @@ describe('a server 401 — two tabs', () => {
   });
 });
 
-describe('refreshAccessToken — a forced call joining an unforced one', () => {
+describe('renewAccessToken — a forced call joining an unforced one', () => {
   it('should_IssueItsOwnForcedRefreshOnce_WhenTheSharedUnforcedCallKeptTheRejectedToken', async () => {
     const tab = await openTab('t0');
     const server = fakeServer({ rejected: new Set(['t0']) });
@@ -275,12 +275,12 @@ describe('refreshAccessToken — a forced call joining an unforced one', () => {
     // An unforced refresh (the pre-flight's form) finds t0 valid and makes no request; a forced call
     // for the rejected t0 joins it in flight, then re-mints on its own.
     const [unforced, forced] = await Promise.all([
-      tab.client.refreshAccessToken(),
-      tab.client.refreshAccessToken({ force: true, rejectedToken: 't0' }),
+      tab.client.renewAccessToken(),
+      tab.client.renewAccessToken({ force: true, rejectedToken: 't0' }),
     ]);
 
-    expect(unforced).toBe(true);
-    expect(forced).toBe(true);
+    expect(unforced).toBe('renewed');
+    expect(forced).toBe('renewed');
     expect(server.refreshCount()).toBe(1);
     expect(tab.auth.useAuthStore.getState().accessToken).toBe('new-token');
   });
@@ -289,7 +289,7 @@ describe('refreshAccessToken — a forced call joining an unforced one', () => {
     const tab = await openTab('t0');
     const server = fakeServer({ rejected: new Set() });
 
-    expect(await tab.client.refreshAccessToken()).toBe(true);
+    expect(await tab.client.renewAccessToken()).toBe('renewed');
 
     expect(server.refreshCount()).toBe(0);
   });

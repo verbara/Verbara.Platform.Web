@@ -10,10 +10,10 @@ import { useAuthStore } from '@/core/auth/auth-store';
 import { useVoiceCallStore } from '@/core/stores/voice-call-store';
 import type { Agent } from '@/core/api/hooks/use-agents';
 
-// customFetch is the teardown PUT; refreshAccessToken is the proactive refresh.
+// customFetch is the teardown PUT; renewAccessToken is the proactive refresh.
 vi.mock('@/core/api/client', () => ({
   customFetch: vi.fn().mockResolvedValue(undefined),
-  refreshAccessToken: vi.fn().mockResolvedValue(true),
+  renewAccessToken: vi.fn().mockResolvedValue('renewed'),
 }));
 
 /** Idle minutes the component resolves from the auth store. */

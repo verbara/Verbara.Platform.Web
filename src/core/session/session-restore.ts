@@ -1,5 +1,5 @@
 import { useAuthStore } from '@/core/auth/auth-store';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken } from '@/core/api/client';
 
 /**
  * Silent session restore after a page load.
@@ -28,9 +28,9 @@ export function restoreSession(): Promise<boolean> {
     // Already holding a usable token (in-app navigation, or another tab refreshed first).
     if (store.accessToken && !store.isTokenExpired()) return true;
 
-    // Delegate rather than reimplement: `refreshAccessToken` owns the per-tab promise dedupe and the
+    // Delegate rather than reimplement: `renewAccessToken` owns the per-tab promise dedupe and the
     // cross-tab Web Locks serialisation, and broadcasts to sibling tabs on success.
-    return refreshAccessToken();
+    return (await renewAccessToken()) === 'renewed';
   })();
 
   return _restorePromise;

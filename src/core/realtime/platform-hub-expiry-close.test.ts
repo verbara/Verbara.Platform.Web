@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * The expired-token case is the PRIMARY one: the proactive refresh is a no-op under Web Locks, so
  * on a page that made no API call in the token's last 30 s the token has expired by the time the
  * close arrives. Both cases run the REAL `@microsoft/signalr` client over the in-memory transport,
- * under fake timers (Date included), with `refreshAccessToken` mocked.
+ * under fake timers (Date included), with `renewAccessToken` mocked.
  */
 vi.mock('@microsoft/signalr', async (importOriginal) => {
   const { withInMemoryTransport } = await import('@/test/signalr-harness');
@@ -19,17 +19,18 @@ vi.mock('@microsoft/signalr', async (importOriginal) => {
 
 vi.mock('@/core/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/api/client')>()),
-  refreshAccessToken: vi.fn(async () => false),
+  renewAccessToken: vi.fn(async () => 'refused' as const),
 }));
 
 import { hubServer } from '@/test/signalr-harness';
+import type { RenewalOutcome } from '@/core/api/client';
 
 const A_USER = { id: 'user-1', email: 'a@b.com', displayName: 'Test', role: 'supervisor' } as const;
 const FIFTEEN_MINUTES = 15 * 60_000;
 
 interface Loaded {
   hub: typeof import('@/core/realtime/platform-hub');
-  refreshAccessToken: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
+  renewAccessToken: ReturnType<typeof vi.fn<() => Promise<RenewalOutcome>>>;
   useRealtimeStore: (typeof import('@/core/stores/realtime-store'))['useRealtimeStore'];
   useAuthStore: (typeof import('@/core/auth/auth-store'))['useAuthStore'];
   /** Every realtime connection state the store passed through, in order. */
@@ -52,13 +53,13 @@ async function load(): Promise<Loaded> {
   });
   loaded = {
     hub,
-    refreshAccessToken: vi.mocked(client.refreshAccessToken),
+    renewAccessToken: vi.mocked(client.renewAccessToken),
     useRealtimeStore: realtime.useRealtimeStore,
     useAuthStore: auth.useAuthStore,
     states,
   };
-  loaded.refreshAccessToken.mockReset();
-  loaded.refreshAccessToken.mockResolvedValue(false);
+  loaded.renewAccessToken.mockReset();
+  loaded.renewAccessToken.mockResolvedValue('refused');
   return loaded;
 }
 
@@ -119,17 +120,17 @@ describe('platform-hub expiry close', () => {
     expect(m.useRealtimeStore.getState().connectionState).toBe('connected');
 
     const gate = deferred();
-    m.refreshAccessToken.mockImplementation(async () => {
+    m.renewAccessToken.mockImplementation(async () => {
       await gate.promise;
       setToken(m, 'T3');
-      return true;
+      return 'renewed';
     });
 
     hubServer.pushExpiryClose();
     await vi.advanceTimersByTimeAsync(0);
 
     // The reconnect waits on the refresh: nothing has been negotiated with the expired T1.
-    expect(m.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(m.renewAccessToken).toHaveBeenCalledTimes(1);
     expect(hubServer.bearers).toEqual(['T1']);
     expect(m.useRealtimeStore.getState().connectionState).toBe('reconnecting');
 
@@ -138,7 +139,7 @@ describe('platform-hub expiry close', () => {
 
     expect(hubServer.bearers).toEqual(['T1', 'T3']);
     expect(m.states).toEqual(['reconnecting', 'connected']);
-    expect(m.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(m.renewAccessToken).toHaveBeenCalledTimes(1);
   });
 
   // ── A customFetch pre-flight already rotated the token ──
@@ -152,30 +153,33 @@ describe('platform-hub expiry close', () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(m.useRealtimeStore.getState().connectionState).toBe('connected'));
 
-    expect(m.refreshAccessToken).not.toHaveBeenCalled();
+    expect(m.renewAccessToken).not.toHaveBeenCalled();
     expect(hubServer.bearers).toEqual(['T1', 'T2']);
     expect(m.states).toEqual(['reconnecting', 'connected']);
   });
 
   // ── The token factory never presents a token it knows is stale ──
 
-  it('ExpiryClose_ShouldFailEachAttemptWithoutNegotiating_WhenTheRefreshOfAnExpiredTokenFails', async () => {
-    const m = await load();
-    await connectWithT1(m);
-    await vi.advanceTimersByTimeAsync(FIFTEEN_MINUTES - 20_000);
-    hubServer.retryDelays = [0, 0, 0, 0];
-    m.refreshAccessToken.mockResolvedValue(false);
+  it.each(['refused', 'undecided'] as const)(
+    'ExpiryClose_ShouldFailEachAttemptWithoutNegotiating_WhenTheRefreshOfAnExpiredTokenIs_%s',
+    async (outcome) => {
+      const m = await load();
+      await connectWithT1(m);
+      await vi.advanceTimersByTimeAsync(FIFTEEN_MINUTES - 20_000);
+      hubServer.retryDelays = [0, 0, 0, 0];
+      m.renewAccessToken.mockResolvedValue(outcome);
 
-    hubServer.pushExpiryClose();
-    await vi.waitFor(() =>
-      expect(m.useRealtimeStore.getState().connectionState).toBe('disconnected'),
-    );
+      hubServer.pushExpiryClose();
+      await vi.waitFor(() =>
+        expect(m.useRealtimeStore.getState().connectionState).toBe('disconnected'),
+      );
 
-    // Every attempt asked for a refresh, was refused, and never reached negotiate with T1.
-    expect(m.refreshAccessToken).toHaveBeenCalledTimes(4);
-    expect(hubServer.bearers).toEqual(['T1']);
-    expect(m.states).toEqual(['reconnecting', 'disconnected']);
-  });
+      // Every attempt asked for a refresh, got no token, and never reached negotiate with T1.
+      expect(m.renewAccessToken).toHaveBeenCalledTimes(4);
+      expect(hubServer.bearers).toEqual(['T1']);
+      expect(m.states).toEqual(['reconnecting', 'disconnected']);
+    },
+  );
 
   it('ExpiryClose_ShouldPresentTheImpersonationTokenWithoutRefreshing_WhenAnImpersonationIsActive', async () => {
     const m = await load();
@@ -201,7 +205,7 @@ describe('platform-hub expiry close', () => {
 
     // The refresh cookie is the operator's: refreshing would install the operator's token next to
     // the impersonated tenant. The held impersonation token is presented as is.
-    expect(m.refreshAccessToken).not.toHaveBeenCalled();
+    expect(m.renewAccessToken).not.toHaveBeenCalled();
     expect(hubServer.bearers).toEqual(['IMP', 'IMP']);
     expect(m.useAuthStore.getState().accessToken).toBe('IMP');
   });
@@ -211,7 +215,7 @@ describe('platform-hub expiry close', () => {
 
     await expect(m.hub.startPlatformHub()).rejects.toThrow();
 
-    expect(m.refreshAccessToken).not.toHaveBeenCalled();
+    expect(m.renewAccessToken).not.toHaveBeenCalled();
     expect(hubServer.negotiations).toHaveLength(0);
     expect(m.useRealtimeStore.getState().connectionState).toBe('failed');
   });

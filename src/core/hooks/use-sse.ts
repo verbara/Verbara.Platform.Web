@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useHasPermission } from '@/core/auth/use-has-permission';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken } from '@/core/api/client';
 import { useAgentMe } from '@/core/api/hooks/use-agents';
 import { useAgentAlertsStore } from '@/core/stores/agent-alerts-store';
 import { useAgentAiStore, type AgentSuggestion } from '@/core/stores/agent-ai-store';
@@ -32,7 +32,7 @@ function refreshBeforeReconnecting(): void {
   // refresh would install the operator's token next to the impersonated tenant. The impersonation's
   // end (the banner, at `expiresAt`) swaps the token instead, and that change reopens the stream.
   if (auth.impersonation?.active) return;
-  void refreshAccessToken();
+  void renewAccessToken();
 }
 
 export function useSSE() {

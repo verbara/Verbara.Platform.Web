@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw-server';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { refreshAccessToken } from './client';
+import { renewAccessToken } from './client';
 
 /**
  * Guards the permission set across a token refresh (design D4 of `agent-assist-works-end-to-end`).
@@ -32,7 +32,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-describe('refreshAccessToken permission handling', () => {
+describe('renewAccessToken permission handling', () => {
   beforeEach(() => {
     useAuthStore.getState().logout();
     useAuthStore
@@ -43,7 +43,7 @@ describe('refreshAccessToken permission handling', () => {
   it('should_ReplaceStoredPermissions_WhenServerReturnsEmptyArray', async () => {
     server.use(refreshReturning([]));
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     expect(useAuthStore.getState().accessToken).toBe('refreshed-token');
     // An explicit empty list is the server's answer, as it is at login.
@@ -53,7 +53,7 @@ describe('refreshAccessToken permission handling', () => {
   it('should_KeepExistingPermissions_WhenServerOmitsTheField', async () => {
     server.use(refreshReturning(undefined));
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     expect(useAuthStore.getState().permissions).toEqual(['users:user:view']);
   });
@@ -61,7 +61,7 @@ describe('refreshAccessToken permission handling', () => {
   it('should_AdoptServerPermissions_WhenServerReturnsThem', async () => {
     server.use(refreshReturning(['queues:queue:view', 'campaigns:campaign:view']));
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     // A non-empty set IS authoritative — this is how a genuine permission change propagates.
     expect(useAuthStore.getState().permissions).toEqual([
@@ -74,7 +74,7 @@ describe('refreshAccessToken permission handling', () => {
 // Change `tenants-read-their-own-audit`, spec `session-tenant-type` "The refresh response SHALL
 // report the caller's tenant type" and design D5: a reported type is stored, an omitted one keeps
 // the stored value (as `permissions` does).
-describe('refreshAccessToken tenant type handling', () => {
+describe('renewAccessToken tenant type handling', () => {
   function refreshWithType(tenantType: string | undefined) {
     return http.post('/api/v1/auth/refresh', () =>
       HttpResponse.json({
@@ -105,7 +105,7 @@ describe('refreshAccessToken tenant type handling', () => {
     expect(useAuthStore.getState().tenantType).toBeNull();
     server.use(refreshWithType('customer'));
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     expect(useAuthStore.getState().tenantType).toBe('customer');
   });
@@ -114,7 +114,7 @@ describe('refreshAccessToken tenant type handling', () => {
     useAuthStore.setState({ tenantType: 'platform' });
     server.use(refreshWithType(undefined));
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     expect(useAuthStore.getState().tenantType).toBe('platform');
   });
