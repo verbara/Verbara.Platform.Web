@@ -7,6 +7,13 @@
       "stayConnected": "Stay connected",
       "signOutNow": "Sign out now",
       "srCountdown": "Session expires in {{seconds}} seconds"
+    },
+    "renewal": {
+      "waiting": "You are still signed in. The console is waiting to renew your session and keeps trying by itself, so there is no need to reload. Until then, this page may not update and actions may fail.",
+      "paused": "You are still signed in, but your session has not been renewed yet. The console keeps trying by itself, less often, so there is no need to reload. Until then, this page may not update and actions may fail.",
+      "tryNow": "Try now",
+      "signIn": "Go to the sign-in page",
+      "requestWaiting": "This was not sent because your session is waiting to be renewed. Try again in a moment."
     }
   },
   "app": {
@@ -125,6 +132,7 @@
     "api_key_placeholder": "Enter your API key",
     "session_expired": "Your session has expired. Please sign in again.",
     "session_ended": "Your session has ended. Please sign in again.",
+    "session_replaced": "You were signed out in this tab because someone else signed in from this browser.",
     "invalid_key": "Invalid API key",
     "invalid_credentials": "Invalid email or password",
     "account_not_active": "This account is not active. Contact your administrator.",
@@ -153,7 +161,7 @@
     "totp_code": "Authenticator code",
     "mfa_invalid_code": "Invalid code. Please try again.",
     "mfa_error": "Verification failed. Please try again.",
-    "mfa_rate_limited": "Too many attempts. Please wait a few minutes and try again.",
+    "mfa_rate_limited": "Wait a moment and try again.",
     "mfa_challenge_expired": "Your session expired. Please log in again.",
     "mfa_use_code": "Use authenticator code",
     "mfa_use_recovery": "Use a recovery code",
@@ -168,10 +176,17 @@
     "tenant_pending_deletion": "Your organization is scheduled for deletion. Contact your administrator.",
     "mfa_challenge_exhausted": "Too many incorrect codes. Please sign in again.",
     "mfa_server_error": "A server error occurred while verifying the code. Please try again.",
-    "recovery_codes_throttled_seconds_one": "Recovery codes were just generated. Wait {{count}} second and try again.",
-    "recovery_codes_throttled_seconds_many": "Recovery codes were just generated. Wait {{count}} seconds and try again.",
-    "recovery_codes_throttled_seconds_other": "Recovery codes were just generated. Wait {{count}} seconds and try again.",
-    "recovery_codes_throttled": "Recovery codes were just generated. Wait a moment and try again."
+    "recovery_codes_throttled_seconds_one": "Wait {{count}} second and try again.",
+    "recovery_codes_throttled_seconds_many": "Wait {{count}} seconds and try again.",
+    "recovery_codes_throttled_seconds_other": "Wait {{count}} seconds and try again.",
+    "recovery_codes_throttled": "Wait a moment and try again.",
+    "wait_seconds_one": "Wait {{count}} second and try again.",
+    "wait_seconds_many": "Wait {{count}} seconds and try again.",
+    "wait_seconds_other": "Wait {{count}} seconds and try again.",
+    "wait_minutes_one": "Wait {{count}} minute and try again.",
+    "wait_minutes_many": "Wait {{count}} minutes and try again.",
+    "wait_minutes_other": "Wait {{count}} minutes and try again.",
+    "wait_moment": "Wait a moment and try again."
   },
   "theme": {
     "label": "Theme",

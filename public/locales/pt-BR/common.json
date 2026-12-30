@@ -7,6 +7,13 @@
       "stayConnected": "Continuar conectado",
       "signOutNow": "Sair agora",
       "srCountdown": "A sessão expira em {{seconds}} segundos"
+    },
+    "renewal": {
+      "waiting": "Você continua conectado. O console está aguardando para renovar sua sessão e continua tentando sozinho, então não é preciso recarregar. Até lá, esta página pode não ser atualizada e as ações podem falhar.",
+      "paused": "Você continua conectado, mas sua sessão ainda não foi renovada. O console continua tentando sozinho, com menos frequência, então não é preciso recarregar. Até lá, esta página pode não ser atualizada e as ações podem falhar.",
+      "tryNow": "Tentar agora",
+      "signIn": "Ir para a página de login",
+      "requestWaiting": "Não foi enviado porque sua sessão está aguardando renovação. Tente novamente em instantes."
     }
   },
   "app": {
@@ -125,6 +132,7 @@
     "api_key_placeholder": "Digite sua API key",
     "session_expired": "Sua sessão expirou. Faça login novamente.",
     "session_ended": "Sua sessão foi encerrada. Faça login novamente.",
+    "session_replaced": "Sua sessão foi encerrada nesta aba porque outra pessoa entrou a partir deste navegador.",
     "invalid_key": "API key inválida",
     "invalid_credentials": "E-mail ou senha inválidos",
     "account_not_active": "Esta conta não está ativa. Entre em contato com o administrador.",
@@ -153,7 +161,7 @@
     "totp_code": "Código do autenticador",
     "mfa_invalid_code": "Código inválido. Tente novamente.",
     "mfa_error": "Falha na verificação. Tente novamente.",
-    "mfa_rate_limited": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+    "mfa_rate_limited": "Aguarde um momento e tente novamente.",
     "mfa_challenge_expired": "Sua sessão expirou. Por favor, faça login novamente.",
     "mfa_use_code": "Usar código do autenticador",
     "mfa_use_recovery": "Usar código de recuperação",
@@ -168,10 +176,17 @@
     "tenant_pending_deletion": "Sua organização está programada para exclusão. Entre em contato com o administrador.",
     "mfa_challenge_exhausted": "Muitos códigos incorretos. Faça login novamente.",
     "mfa_server_error": "Ocorreu um erro no servidor ao verificar o código. Tente novamente.",
-    "recovery_codes_throttled_seconds_one": "Os códigos de recuperação acabaram de ser gerados. Aguarde {{count}} segundo e tente novamente.",
-    "recovery_codes_throttled_seconds_many": "Os códigos de recuperação acabaram de ser gerados. Aguarde {{count}} segundos e tente novamente.",
-    "recovery_codes_throttled_seconds_other": "Os códigos de recuperação acabaram de ser gerados. Aguarde {{count}} segundos e tente novamente.",
-    "recovery_codes_throttled": "Os códigos de recuperação acabaram de ser gerados. Aguarde um momento e tente novamente."
+    "recovery_codes_throttled_seconds_one": "Aguarde {{count}} segundo e tente novamente.",
+    "recovery_codes_throttled_seconds_many": "Aguarde {{count}} segundos e tente novamente.",
+    "recovery_codes_throttled_seconds_other": "Aguarde {{count}} segundos e tente novamente.",
+    "recovery_codes_throttled": "Aguarde um momento e tente novamente.",
+    "wait_seconds_one": "Aguarde {{count}} segundo e tente novamente.",
+    "wait_seconds_many": "Aguarde {{count}} segundos e tente novamente.",
+    "wait_seconds_other": "Aguarde {{count}} segundos e tente novamente.",
+    "wait_minutes_one": "Aguarde {{count}} minuto e tente novamente.",
+    "wait_minutes_many": "Aguarde {{count}} minutos e tente novamente.",
+    "wait_minutes_other": "Aguarde {{count}} minutos e tente novamente.",
+    "wait_moment": "Aguarde um momento e tente novamente."
   },
   "theme": {
     "label": "Tema",
