@@ -1,0 +1,23 @@
+{
+  "_comment": "The 429 of Platform's shared request limiter, captured verbatim through the compose gateway: the status, every response header and the body. Read the status and Retry-After only; the body never decides what the console shows.",
+  "_source": "Derived, not a host contract. verbara-lab web/session-under-429, run 2026-12-30-258381c7 (2026-12-30), POST /api/v1/auth/mfa/verify, request 301 of one window from one client: ghcr.io/verbara/platform/api:v2.45.0@sha256:c64f6fe9601e51202633daad7cdffb5f322c7743719802abf8755344e825d2b6 (cosign verified, revision bc525487ddbbd999fb6f40a9a109ae5f04be838b)",
+  "throttled": {
+    "status": 429,
+    "headers": {
+      "Server": "nginx/1.27.5",
+      "Date": "Wed, 30 Dec 2026 02:53:08 GMT",
+      "Content-Type": "application/json",
+      "Transfer-Encoding": "chunked",
+      "Connection": "keep-alive",
+      "Retry-After": "60",
+      "api-supported-versions": "1.0"
+    },
+    "body": {
+      "type": "rate_limit_exceeded",
+      "title": "Too Many Requests",
+      "status": 429,
+      "detail": "MFA verify rate limit exceeded",
+      "retryAfter": 60
+    }
+  }
+}
