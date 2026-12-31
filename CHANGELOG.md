@@ -18,7 +18,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   password-recovery, account-security and first-run setup forms ask the user to wait and try again, with the time
   Platform gives, in the three languages. A browser holds one signed-in user at a time: when someone else signs in
   from the same browser, the tabs of the first user return to the sign-in page and say so. Works with every Platform
-  version the console supports.
+  version the console supports. (#698)
 
 ### Fixed
 
