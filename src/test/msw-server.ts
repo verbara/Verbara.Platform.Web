@@ -6,6 +6,8 @@ export const handlers = [
     HttpResponse.json({
       accessToken: 'new-token',
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      user: { id: 'u1', email: 'test@example.com', displayName: 'Test', role: 'admin' },
+      tenantId: 'tenant-1',
       permissions: ['users:user:view'],
     }),
   ),

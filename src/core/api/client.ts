@@ -8,6 +8,7 @@ import {
 } from '@/core/licensing';
 import { ApiError, retryAfterSecondsOf } from './api-error';
 import { startClockTimer } from './clock-timer';
+import { takeRefreshTurn, type RefreshTurn } from './refresh-turn';
 import {
   RENEWAL_TIMING,
   countNoVerdict,
@@ -93,11 +94,6 @@ interface AskedRefresh {
 }
 
 let _asked: AskedRefresh | null = null;
-/**
- * This tab's one refresh, from its place in the queue for the lock to its end, a session check's
- * included. It can outlive {@link _asked}, which gets its outcome after 10 s without an answer.
- */
-let _out: Promise<unknown> | null = null;
 /** The in-flight {@link probeSession} of this tab, shared by concurrent callers. */
 let _probePromise: Promise<SessionProbeResult> | null = null;
 
@@ -121,6 +117,9 @@ function getSessionChannel(): SessionChannel | null {
 interface RefreshResponseBody {
   accessToken: string;
   expiresAt: string;
+  /** Whose token it is, exactly as the sign-in named them (design D6, rule 3). */
+  user: { id: string };
+  tenantId: string;
   permissions?: string[];
   sessionIdleTimeoutMinutes?: number;
   /** The caller's tenant type (design D5); omitted by an older Platform, which keeps the stored one. */
@@ -175,15 +174,23 @@ type RefreshAnswer =
   | { readonly outcome: 'refused' }
   | ({ readonly outcome: 'undecided' } & NoVerdict);
 
-/** Whether a success's body is a token this console can hold: a captive portal also answers 200. */
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+/**
+ * Whether a success's body is a token this console can hold, and says whose it is: a captive portal
+ * also answers 200.
+ */
 function isRefreshResponseBody(body: unknown): body is RefreshResponseBody {
   if (typeof body !== 'object' || body === null) return false;
-  const { accessToken, expiresAt } = body as Partial<Record<keyof RefreshResponseBody, unknown>>;
+  const { accessToken, expiresAt, user, tenantId } = body as Partial<
+    Record<keyof RefreshResponseBody, unknown>
+  >;
   return (
-    typeof accessToken === 'string' &&
-    accessToken !== '' &&
-    typeof expiresAt === 'string' &&
-    !Number.isNaN(Date.parse(expiresAt))
+    isText(accessToken) &&
+    isText(expiresAt) &&
+    !Number.isNaN(Date.parse(expiresAt)) &&
+    isText((user as { id?: unknown } | null | undefined)?.id) &&
+    isText(tenantId)
   );
 }
 
@@ -210,18 +217,28 @@ async function requestRefresh(signal: AbortSignal, sentAt: number): Promise<Refr
   return { outcome: 'undecided', ...end };
 }
 
-/** {@link requestRefresh}, given up after 150 s without an answer, so that it frees the Web Lock. */
-async function requestRefreshWithinLimit(): Promise<RefreshAnswer> {
+/** The end of a refresh that got no HTTP answer, or was never sent. */
+const noAnswer = (sentAt: number): RefreshAnswer => ({
+  outcome: 'undecided',
+  retryAfterSeconds: null,
+  answered: false,
+  sentAt,
+});
+
+/**
+ * {@link requestRefresh}, given up after 150 s without an answer, so that it frees the Web Lock, or
+ * when a sign-in aborts it.
+ */
+async function requestRefreshWithinLimit(turn: RefreshTurn): Promise<RefreshAnswer> {
+  const { controller } = turn;
   const sentAt = Date.now();
-  const controller = new AbortController();
-  let giveUp: (answer: RefreshAnswer) => void = () => undefined;
+  if (controller.signal.aborted) return noAnswer(sentAt);
+
+  turn.sentAt = sentAt;
   const givenUp = new Promise<RefreshAnswer>((resolve) => {
-    giveUp = resolve;
+    controller.signal.addEventListener('abort', () => resolve(noAnswer(sentAt)));
   });
-  const limit = startClockTimer(RENEWAL_TIMING.givenUpAfterMs, () => {
-    controller.abort();
-    giveUp({ outcome: 'undecided', retryAfterSeconds: null, answered: false, sentAt });
-  });
+  const limit = startClockTimer(RENEWAL_TIMING.givenUpAfterMs, () => controller.abort());
   try {
     return await Promise.race([requestRefresh(controller.signal, sentAt), givenUp]);
   } finally {
@@ -229,21 +246,17 @@ async function requestRefreshWithinLimit(): Promise<RefreshAnswer> {
   }
 }
 
-/** Runs `body` once no other refresh of this tab, nor of another tab under Web Locks, is out. */
-async function inTurn<T>(body: () => Promise<T>): Promise<T> {
-  // Without Web Locks this is what keeps two refreshes of one tab from presenting the same cookie.
-  while (_out) await _out;
-  const run =
-    typeof navigator !== 'undefined' && navigator.locks
-      ? navigator.locks.request('verbara-refresh', body)
-      : body();
-  const out = Promise.resolve(run)
-    .catch(() => undefined)
-    .finally(() => {
-      _out = null;
-    });
-  _out = out;
-  return run;
+/** Where a tab lands when its browser holds another user's session: the sign-in page says why. */
+const SESSION_REPLACED_LOGIN = '/login?reason=session-replaced';
+
+/**
+ * Ends this tab's session because someone else signed in from this browser (design D6, rule 3).
+ * Neither Platform nor the other tabs are told: the cookie is good and belongs to the other session.
+ */
+function endReplacedSession(): void {
+  endRenewal('replaced');
+  useAuthStore.getState().logout();
+  window.location.href = SESSION_REPLACED_LOGIN;
 }
 
 interface RefreshJob {
@@ -284,11 +297,19 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
       return 'refused';
     }
     if (answer.outcome === 'renewed') {
+      const { user, tenantId } = answer.body;
+      const isOurs = user.id === sender.userId && tenantId === sender.tenantId;
       // The refresh cookie belongs to the original sign-in — during an impersonation, the
       // operator's. Applying its token would install the operator's own token next to the target
       // tenant while the impersonation stays active, dropping its read-only guard and its
       // attribution. So the check only reports the verdict and keeps the impersonation token.
-      if (isImpersonating()) return 'renewed';
+      if (isImpersonating()) return isOurs ? 'renewed' : 'undecided';
+      // Nobody is signed in here, so there is no session to renew or to end.
+      if (sender.userId === null) return 'undecided';
+      if (!isOurs) {
+        endReplacedSession();
+        return 'replaced';
+      }
       endRenewal('renewed');
       try {
         applyRefreshedToken(answer.body);
@@ -304,7 +325,7 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
     return 'undecided';
   };
 
-  const takeTurn = async (): Promise<RenewalOutcome> => {
+  const takeTurn = async (turn: RefreshTurn): Promise<RenewalOutcome> => {
     // The renewal was cancelled while this waited, or another refresh opened one meanwhile.
     const renewal = countedIn ?? job.renewal;
     if (currentRenewal() !== renewal) return 'undecided';
@@ -315,7 +336,7 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
     // The renewal's own refresh always reaches the network: only the server can judge the session.
     if (renewal === null && job.isUnnecessary?.()) return 'renewed';
 
-    return land(sender, await requestRefreshWithinLimit());
+    return land(sender, await requestRefreshWithinLimit(turn));
   };
 
   return new Promise((resolve) => {
@@ -328,15 +349,10 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
         })
       : null;
 
-    inTurn(takeTurn)
+    takeRefreshTurn(takeTurn)
       .catch(() =>
         // The lock could not be had: nothing was sent, which says nothing about the session.
-        land(asker, {
-          outcome: 'undecided',
-          retryAfterSeconds: null,
-          answered: false,
-          sentAt: Date.now(),
-        }),
+        land(asker, noAnswer(Date.now())),
       )
       .then(resolve, () => resolve('undecided'))
       .finally(() => noAnswerYet?.cancel());
@@ -397,8 +413,8 @@ function stillHoldsRejected(rejectedToken: string | null): boolean {
  *
  * Resolves to a {@link RenewalOutcome}: `renewed` when the token is now valid
  * (including the "another tab already refreshed" fast-path), and callers log out
- * only on `refused`. Exported so the session manager can trigger proactive
- * refreshes.
+ * only on `refused`: on `replaced` this module has already done it. Exported so
+ * the session manager can trigger proactive refreshes.
  *
  * While the renewal waits, it answers `undecided` and sends nothing: only the renewal decides when
  * the next refresh goes out (design D2). A refresh that is out and has had no answer for 10 s gives
@@ -462,6 +478,8 @@ async function refreshWith(opts: RefreshOptions, mayJoin: boolean): Promise<Rene
  * - `active` — the server minted a new access token, so the session holds;
  * - `ended` — the server refused the refresh (401 or 403), so the session is gone;
  * - `unknown` — no verdict (network failure, 5xx, or any other answer). Never a reason to sign out.
+ *   Also when the answer was for another user: the session of this tab has then ended already, except
+ *   during an impersonation, where nothing changes.
  */
 export type SessionProbeResult = 'active' | 'ended' | 'unknown';
 
@@ -469,6 +487,7 @@ export type SessionProbeResult = 'active' | 'ended' | 'unknown';
 const PROBE_RESULT = {
   renewed: 'active',
   refused: 'ended',
+  replaced: 'unknown',
   undecided: 'unknown',
 } as const satisfies Record<RenewalOutcome, SessionProbeResult>;
 
@@ -629,6 +648,8 @@ async function ensureTokenBeforeRequest(): Promise<void> {
     window.location.href = '/login';
     throw new Error('Session expired');
   }
+  // The sign-in page is already loading, with its reason: nothing here may navigate.
+  if (outcome === 'replaced') throw new Error('Session expired');
   // No verdict: the user stays signed in and the request is not sent.
   throw new Error('Session not renewed');
 }
@@ -654,6 +675,7 @@ async function sendWithUnauthorizedRecovery<R>(send: () => Promise<R>): Promise<
         useAuthStore.getState().logout();
         window.location.href = '/login';
       }
+      if (outcome === 'replaced') throw new Error('Session expired', { cause: err });
     }
 
     throw err;

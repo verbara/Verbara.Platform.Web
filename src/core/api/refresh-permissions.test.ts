@@ -23,6 +23,8 @@ function refreshReturning(permissions: string[] | undefined) {
     HttpResponse.json({
       accessToken: 'refreshed-token',
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      user: A_USER,
+      tenantId: 'tenant-1',
       ...(permissions === undefined ? {} : { permissions }),
     }),
   );
@@ -80,6 +82,8 @@ describe('renewAccessToken tenant type handling', () => {
       HttpResponse.json({
         accessToken: 'refreshed-token',
         expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        user: A_USER,
+        tenantId: 'tenant-1',
         ...(tenantType === undefined ? {} : { tenantType }),
       }),
     );

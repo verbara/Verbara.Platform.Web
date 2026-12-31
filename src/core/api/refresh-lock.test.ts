@@ -89,6 +89,8 @@ function jsonResponse(body: unknown, ok = true): Response {
 
 const refreshBody = {
   accessToken: 'new-token',
+  user: { id: 'u1', email: 'test@example.com' },
+  tenantId: 'tenant-1',
   expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
   permissions: ['users:user:view'],
   sessionIdleTimeoutMinutes: 15,

@@ -38,6 +38,8 @@ function refreshMintsTheOperatorToken() {
     return HttpResponse.json({
       accessToken: MINTED_FROM_COOKIE,
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      user: A_USER,
+      tenantId: 'tenant-1',
     });
   });
 }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/core/ui/button';
 import { Input } from '@/core/ui/input';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { sendSignIn } from '@/core/api/refresh-turn';
 import {
   MFA_STEP_ERROR_KEYS,
   mfaVerifyOutcome,
@@ -71,7 +72,7 @@ export function MfaVerify({
     try {
       const body = recoveryMode ? { mfaToken, recoveryCode: code } : { mfaToken, code };
 
-      const res = await fetch('/api/v1/auth/mfa/verify', {
+      const res = await sendSignIn('/api/v1/auth/mfa/verify', {
         method: 'POST',
         credentials: 'include',
         headers: {

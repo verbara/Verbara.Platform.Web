@@ -82,7 +82,10 @@ describe('sign-in-refusal', () => {
       'tenant-suspended': 'auth.tenant_suspended',
       'tenant-pending-deletion': 'auth.tenant_pending_deletion',
     });
-    expect(LOGIN_NOTICE_KEYS).toEqual({ 'session-ended': 'auth.session_ended' });
+    expect(LOGIN_NOTICE_KEYS).toEqual({
+      'session-ended': 'auth.session_ended',
+      'session-replaced': 'auth.session_replaced',
+    });
     expect(MINT_REFUSAL_KEYS).toEqual({
       throttledSeconds: 'auth.recovery_codes_throttled_seconds',
       throttled: 'auth.recovery_codes_throttled',

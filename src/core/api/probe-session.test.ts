@@ -21,6 +21,8 @@ const FRESH_TOKEN = 'fresh-token';
 const refreshBody = {
   accessToken: FRESH_TOKEN,
   expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  user: A_USER,
+  tenantId: 'tenant-1',
   permissions: ['users:user:view'],
   sessionIdleTimeoutMinutes: 20,
 };

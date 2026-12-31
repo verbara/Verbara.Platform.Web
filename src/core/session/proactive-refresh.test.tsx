@@ -40,6 +40,8 @@ function refreshResponse(): Response {
   return new Response(
     JSON.stringify({
       accessToken: 'T2',
+      user: A_USER,
+      tenantId: 't1',
       expiresAt: new Date(Date.now() + FIFTEEN_MINUTES).toISOString(),
       permissions: ['users:user:view'],
     }),

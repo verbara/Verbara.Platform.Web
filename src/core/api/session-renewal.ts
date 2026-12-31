@@ -27,6 +27,8 @@ export const RENEWAL_TIMING = {
   noAnswerAfterMs: 10_000,
   /** A refresh with no answer for this long is given up. */
   givenUpAfterMs: 150_000,
+  /** How long a sign-in waits at most for the refreshes that are out. */
+  signInWaitMs: 10_000,
   /** When the network returns, the next refresh is sent within this... */
   onlineWithinMs: 10_000,
   /** ...and never sooner than this after the last one was sent. */
@@ -36,12 +38,15 @@ export const RENEWAL_TIMING = {
 /**
  * What a refresh found out (design D1):
  * - `renewed` — the held token is valid now;
- * - `refused` — the server refused the session (401 or 403). The only outcome that signs out;
+ * - `refused` — the server refused the session (401 or 403), and callers sign out;
+ * - `replaced` — the answer was for another user or tenant: someone else signed in from this browser
+ *   (design D6, rule 3). The session of this tab has already ended and the sign-in page is loading,
+ *   so callers do neither;
  * - `undecided` — no verdict: any other status, a success that is not a token, or no HTTP answer.
  *
  * Every value is a non-empty string, so callers compare it and never test its truthiness.
  */
-export type RenewalOutcome = 'renewed' | 'refused' | 'undecided';
+export type RenewalOutcome = 'renewed' | 'refused' | 'replaced' | 'undecided';
 
 /** A refresh that ended without a verdict. */
 export interface NoVerdict {

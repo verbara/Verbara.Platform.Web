@@ -131,11 +131,12 @@ export function mfaVerifyOutcome(status: number, body: unknown): MfaVerifyOutcom
 }
 
 /** Why the console sent the user to `/login`, as the allow-listed `reason` query value. */
-export type LoginNoticeCode = 'session-ended';
+export type LoginNoticeCode = 'session-ended' | 'session-replaced';
 
 /** The `common` translation key of each notice. */
 export const LOGIN_NOTICE_KEYS: Readonly<Record<LoginNoticeCode, string>> = {
   'session-ended': 'auth.session_ended',
+  'session-replaced': 'auth.session_replaced',
 };
 
 /**

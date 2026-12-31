@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '@/core/hooks/use-document-title';
 import { useAuthStore } from './auth-store';
+import { ownRefreshEnded, sendSignIn } from '@/core/api/refresh-turn';
 import { useTenantStore } from '@/core/tenant/tenant-store';
 import { hostTenantLabel, resolveDefaultTenant } from '../tenant/resolve-tenant';
 import { useBrandingStore } from '@/core/branding';
@@ -213,7 +214,7 @@ export function LoginPage() {
 
     try {
       const effectiveTenant = tenant.trim() || null;
-      const res = await fetch('/api/v1/auth/login', {
+      const res = await sendSignIn('/api/v1/auth/login', {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -286,12 +287,16 @@ export function LoginPage() {
     void branding.lookupTenant(value);
   }
 
-  function handleSsoLogin() {
+  async function handleSsoLogin() {
     const effectiveTenant = tenant.trim() || resolveDefaultTenant();
     if (!effectiveTenant) {
       setErrorCode('sso-no-tenant');
       return;
     }
+    // The return from single sign-on writes the refresh cookie, so a refresh of this tab ends first.
+    setLoading(true);
+    await ownRefreshEnded();
+    setLoading(false);
     const returnUrl = encodeURIComponent(window.location.origin + '/login');
     window.location.href = `/api/v1/auth/oidc/login?tenant_id=${encodeURIComponent(effectiveTenant)}&return_url=${returnUrl}`;
   }
@@ -492,7 +497,7 @@ export function LoginPage() {
             type="button"
             variant="outline"
             className="w-full"
-            onClick={handleSsoLogin}
+            onClick={() => void handleSsoLogin()}
             data-testid="login-sso-button"
           >
             {t('auth.sign_in_sso')}

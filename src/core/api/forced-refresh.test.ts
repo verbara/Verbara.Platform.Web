@@ -103,7 +103,12 @@ function fakeServer(options: {
       refreshes += 1;
       events.push(`refresh:${token}`);
       // Rejecting the old token server-side is what re-minting means.
-      return json({ accessToken: token, expiresAt: new Date(farExpiry()).toISOString() });
+      return json({
+        accessToken: token,
+        expiresAt: new Date(farExpiry()).toISOString(),
+        user: USER,
+        tenantId: 'tenant-1',
+      });
     }
     const auth = authorizationOf(init);
     streamAuth.push(auth);

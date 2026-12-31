@@ -234,6 +234,8 @@ describe('an existing session refreshed to an empty list (design D4)', () => {
       http.post('/api/v1/auth/refresh', () =>
         HttpResponse.json({
           accessToken: 'refreshed-token',
+          user: { id: 'u-1' },
+          tenantId: 'tenant-1',
           expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
           permissions: [],
         }),
