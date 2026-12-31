@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
 
 /**
  * A server 401 forces one real refresh before the single retry (change `cdr-list-reads-its-envelope`,
@@ -269,6 +270,52 @@ describe('a server 401 — two tabs', () => {
     expect(firstRefresh).toBeGreaterThan(-1);
     expect(secondRefresh).toBeGreaterThan(firstRefresh);
     expect(events.slice(firstRefresh, secondRefresh)).toContain('lock-released:1');
+  });
+});
+
+describe('the refresh ahead of the expiry — two tabs', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** A tab with its session manager running, whose token has `LEFT_MS` left. */
+  const LEFT_MS = 65_000;
+  async function openTabWithItsSessionManager(token: string): Promise<Tab> {
+    const tab = await openTab(token);
+    const { useSessionManager } = await import('@/core/session/use-session-manager');
+    const { REFRESH_LEAD_MS } = await import('@/core/session/idle-config');
+    tab.auth.useAuthStore.setState({ tokenExpiry: Date.now() + LEFT_MS });
+    renderHook(() =>
+      useSessionManager({
+        onLogout: vi.fn(),
+        onRemoteLogout: vi.fn(),
+        // As `SessionManager` wires it.
+        onRefresh: () => tab.client.renewAccessToken(REFRESH_LEAD_MS),
+      }),
+    );
+    return tab;
+  }
+
+  it('ProactiveRefresh_ShouldBeSentOnceByEachTabInTurn_WhenBothFallDueTogether', async () => {
+    vi.useFakeTimers();
+    const tabA = await openTabWithItsSessionManager('a0');
+    const tabB = await openTabWithItsSessionManager('b0');
+    const server = fakeServer({ rejected: new Set(), minted: ['a1', 'b1'] });
+
+    await act(() => vi.advanceTimersByTimeAsync(LEFT_MS));
+
+    expect(server.refreshCount()).toBe(2);
+    expect(events).toEqual([
+      'lock-acquired:1',
+      'refresh:a1',
+      'lock-released:1',
+      'lock-acquired:2',
+      'refresh:b1',
+      'lock-released:2',
+    ]);
+    expect(tabA.auth.useAuthStore.getState().accessToken).toBe('a1');
+    expect(tabB.auth.useAuthStore.getState().accessToken).toBe('b1');
   });
 });
 

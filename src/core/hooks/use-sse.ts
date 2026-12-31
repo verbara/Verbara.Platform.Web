@@ -21,8 +21,9 @@ const handlers: Record<string, SseEventHandler[]> = {};
  * The stream ended while the held token is expired (design D6). Platform ends the stream at the
  * token's `exp` and refuses one opened past it, and EventSource cannot read that 401 (or a 403), so
  * reopening with the held token would only spend the back-off's retries. Refresh instead: on success
- * the token change re-runs `connect` with the new token; on failure nothing reopens, and the next
- * request's pre-flight signs the user out. The SSE path never signs anyone out by itself.
+ * the token change re-runs `connect` with the new token, also when that token comes later, from the
+ * console's own renewal. After a refusal nothing reopens, and the next request's pre-flight signs the
+ * user out. The SSE path never signs anyone out by itself.
  */
 function refreshBeforeReconnecting(): void {
   const auth = useAuthStore.getState();

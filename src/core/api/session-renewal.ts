@@ -127,6 +127,27 @@ export function currentRenewal(): Renewal | null {
   return _renewal;
 }
 
+/** The session checks that sign out by themselves if the server refuses the session. */
+const _signOutClaims = new Set<object>();
+
+/**
+ * For the session check (design D5): while its claim is held, neither the renewal nor a refused
+ * request signs out. The check does it, with its own reason and after the agent's teardown. Returns
+ * the function that gives the claim up.
+ */
+export function claimSignOut(): () => void {
+  const claim = {};
+  _signOutClaims.add(claim);
+  return () => {
+    _signOutClaims.delete(claim);
+  };
+}
+
+/** Whether a session check signs out by itself; see {@link claimSignOut}. */
+export function isSignOutClaimed(): boolean {
+  return _signOutClaims.size > 0;
+}
+
 function open(sendRefresh: (renewal: Renewal) => void): RenewalInProgress {
   const owner = heldSession();
   // Sign-out, another user, a token the renewal did not bring, or an impersonation cancels it.

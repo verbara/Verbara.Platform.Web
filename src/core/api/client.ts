@@ -8,6 +8,7 @@ import {
 } from '@/core/licensing';
 import { ApiError, retryAfterSecondsOf } from './api-error';
 import { startClockTimer } from './clock-timer';
+import { queryClient } from './query-client';
 import { takeRefreshTurn, type RefreshTurn } from './refresh-turn';
 import {
   SessionWaitingError,
@@ -27,6 +28,7 @@ import {
   endRenewal,
   heldSession,
   isImpersonating,
+  isSignOutClaimed,
   isStillHeld,
   waitForNextRefresh,
   type HeldSession,
@@ -270,6 +272,15 @@ function endReplacedSession(): void {
   window.location.href = SESSION_REPLACED_LOGIN;
 }
 
+/**
+ * Reads the data on screen once more, after a renewal that outlived the held token: meanwhile reads
+ * failed and events were missed (design D5). A read that is still waiting for the token is not sent
+ * twice.
+ */
+function readTheScreenAgain(): void {
+  void queryClient.invalidateQueries(undefined, { cancelRefetch: false });
+}
+
 interface RefreshJob {
   /** The renewal this refresh belongs to; `null` when anything else asked for it. */
   readonly renewal: Renewal | null;
@@ -310,7 +321,8 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
       const endsThePage =
         currentRenewal() !== null && sender.token !== null && !isHeldTokenUsable();
       endRenewal('refused');
-      if (endsThePage) useAuthStore.getState().logout();
+      // A session check that waited for this answer signs out instead, with its own reason.
+      if (endsThePage && !isSignOutClaimed()) useAuthStore.getState().logout();
       return 'refused';
     }
     if (answer.outcome === 'renewed') {
@@ -327,13 +339,15 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
         endReplacedSession();
         return 'replaced';
       }
+      const wentWithoutAToken = currentRenewal() !== null && !isHeldTokenUsable();
       endRenewal('renewed');
       try {
         applyRefreshedToken(answer.body);
-        return 'renewed';
       } catch {
         return 'undecided';
       }
+      if (wentWithoutAToken) readTheScreenAgain();
+      return 'renewed';
     }
     if (canRenew()) {
       if (countedIn === null || countedIn !== currentRenewal()) countNoVerdict(sendRenewalRefresh);
@@ -479,10 +493,11 @@ async function refreshWith(opts: RefreshOptions, mayJoin: boolean): Promise<Rene
   if (currentRenewal()) return 'undecided';
 
   // An earlier forced refresh in this tab may have replaced the rejected token, or another refresh
-  // may have landed while this one waited for the lock. Without Web Locks an unforced call always
-  // asks the server.
+  // may have landed while this one waited for its turn. Without Web Locks only the refresh ahead of
+  // the expiry, which says how long the token must last, is spared; any other asks the server.
   const isUnnecessary = () => {
-    if (typeof navigator === 'undefined' || !navigator.locks) return false;
+    const hasLocks = typeof navigator !== 'undefined' && Boolean(navigator.locks);
+    if (!hasLocks && (opts.force || opts.minValidityMs === undefined)) return false;
     return opts.force
       ? !stillHoldsRejected(opts.rejectedToken)
       : heldTokenStaysValid(opts.minValidityMs);
@@ -639,6 +654,8 @@ async function executeRequest<T>(config: RequestConfig): Promise<T> {
 
 /** A refused refresh with no renewal in progress: signs out and loads the sign-in page. */
 function signOutAfterRefusal(): void {
+  // A session check is signing out already, and its page load says why.
+  if (isSignOutClaimed()) return;
   useAuthStore.getState().logout();
   window.location.href = '/login';
 }
