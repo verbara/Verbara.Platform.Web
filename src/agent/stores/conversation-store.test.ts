@@ -504,6 +504,15 @@ describe('ConversationStore', () => {
       expect(ids()).toEqual([secondRow.id, NEWEST_ID]);
     });
 
+    it('markSendFailed_ShouldAddNothing_WhenTheConversationIsNoLongerHeld', () => {
+      // A sign-out or the end of the conversation cleared it while the send was out.
+      useConversationStore
+        .getState()
+        .markSendFailed(CONVERSATION_ID, makeMessage({ status: 'sending' }));
+
+      expect(useConversationStore.getState().messages).toEqual({});
+    });
+
     it('Handler_ShouldAddNoRow_WhenTwoTypingFramesArrive', () => {
       rest(firstPage);
       const before = rows();

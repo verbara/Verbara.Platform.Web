@@ -14,7 +14,7 @@ export interface SenderLabelContext {
  * namespace. A system row has no label.
  */
 export function senderLabel(
-  message: Pick<Message, 'sender'> & Partial<Pick<Message, 'senderId' | 'status'>>,
+  message: Pick<Message, 'sender'> & Partial<Pick<Message, 'senderId' | 'senderName' | 'status'>>,
   context: SenderLabelContext,
   t: (key: string) => string,
 ): string | null {
@@ -22,11 +22,12 @@ export function senderLabel(
     case 'system':
       return null;
     case 'agent': {
-      // The composer's own row, while its send is pending, carries no stored id yet.
+      // The composer's own row, while its send is pending or once it failed, carries no stored id. A
+      // stored message can be `failed` too, but only the composer's row has a name.
       const own =
         message.senderId !== undefined
           ? !!context.ownAgentId && message.senderId === context.ownAgentId
-          : message.status === 'sending';
+          : message.status === 'sending' || (message.status === 'failed' && !!message.senderName);
       return own ? t('composer.you') : t('history.direction.outbound');
     }
     default:

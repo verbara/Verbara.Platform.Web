@@ -49,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useAuthStore.getState().logout();
   server.resetHandlers();
 });
 
@@ -131,6 +132,90 @@ describe('ReplyComposer send', () => {
 
     await waitFor(() => expect(sentBodies).toEqual([{ text: 'Hello Ana' }]));
     expect(uploads).toBe(0);
+  });
+});
+
+describe('ReplyComposer send that fails', () => {
+  const rows = () => useConversationStore.getState().messages[CONVERSATION_ID] ?? [];
+  /** A read of the history that does not hold the reply, as the one after any new message. */
+  const readHistory = () =>
+    useConversationStore.getState().mergeMessages(CONVERSATION_ID, [
+      {
+        id: 'served-1',
+        conversationId: CONVERSATION_ID,
+        sender: 'customer',
+        senderName: '',
+        text: 'Hi',
+        timestamp: '2026-01-01T00:00:00Z',
+        type: 'text',
+      },
+    ]);
+  const texts = () => rows().map(({ text, status }) => [text, status]);
+  const REPLY_KEPT = [
+    ['Hi', undefined],
+    ['Hello Ana', 'failed'],
+  ];
+
+  /** Answers the send with a 503 once `release` is called. */
+  function holdTheSend(): () => void {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(`/api/v1/conversations/${CONVERSATION_ID}/messages`, async () => {
+        await held;
+        return new HttpResponse(null, { status: 503 });
+      }),
+    );
+    return release;
+  }
+
+  function send() {
+    type('Hello Ana');
+    fireEvent.click(screen.getByTestId('reply-composer-send'));
+  }
+
+  it('Reply_ShouldStayMarkedFailed_WhenTheSessionIsWaitingAndTheHistoryIsReadAgain', async () => {
+    server.use(
+      http.post(
+        '/api/v1/auth/refresh',
+        () => new HttpResponse(null, { status: 429, headers: { 'Retry-After': '60' } }),
+      ),
+    );
+    const user = { id: 'u1', email: 'ana@demo.test', displayName: 'Ana', role: 'Agent' };
+    useAuthStore.getState().setAuth('expired', Date.now() - 1, user, 'tenant-1', [], {});
+    await renderComposer();
+
+    send();
+    await waitFor(() => expect(rows()[0]?.status).toBe('failed'));
+    readHistory();
+
+    expect(texts()).toEqual(REPLY_KEPT);
+    expect(sentBodies).toEqual([]);
+  });
+
+  it('Reply_ShouldComeBackMarkedFailed_WhenTheHistoryWasReadBeforeTheFailure', async () => {
+    const release = holdTheSend();
+    await renderComposer();
+
+    send();
+    readHistory();
+    expect(texts()).toEqual([['Hi', undefined]]);
+    release();
+
+    await waitFor(() => expect(texts()).toEqual(REPLY_KEPT));
+  });
+
+  it('Reply_ShouldBeMarkedFailed_WhenTheAgentLeftTheConversationMeanwhile', async () => {
+    const release = holdTheSend();
+    const { unmount } = await renderComposer();
+
+    send();
+    unmount();
+    release();
+
+    await waitFor(() => expect(texts()).toEqual([['Hello Ana', 'failed']]));
   });
 });
 
