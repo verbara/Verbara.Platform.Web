@@ -7,12 +7,28 @@ import {
   usePaymentRequiredStore,
 } from '@/core/licensing';
 import { ApiError, retryAfterSecondsOf } from './api-error';
+import { startClockTimer } from './clock-timer';
+import {
+  RENEWAL_TIMING,
+  countNoVerdict,
+  currentRenewal,
+  endRenewal,
+  heldSession,
+  isImpersonating,
+  isStillHeld,
+  waitForNextRefresh,
+  type HeldSession,
+  type NoVerdict,
+  type Renewal,
+  type RenewalOutcome,
+} from './session-renewal';
 import {
   ImpersonationEndedError,
   endImpersonationLocally,
 } from '@/core/auth/end-impersonation-locally';
 
 export { ImpersonationEndedError };
+export type { RenewalOutcome };
 
 interface RequestConfig {
   url: string;
@@ -68,9 +84,20 @@ function endImpersonationAndReject(): never {
   throw new ImpersonationEndedError();
 }
 
-let _refreshPromise: Promise<RenewalOutcome> | null = null;
-/** Whether the in-flight {@link _refreshPromise} is a forced one (design W7). */
-let _refreshForced = false;
+/** A refresh somebody asked for and has no outcome yet; later askers of the same session share it. */
+interface AskedRefresh {
+  readonly outcome: Promise<RenewalOutcome>;
+  /** Whether it is a forced one (design W7), or the renewal's own: both always reach the network. */
+  readonly forced: boolean;
+  readonly session: HeldSession;
+}
+
+let _asked: AskedRefresh | null = null;
+/**
+ * This tab's one refresh, from its place in the queue for the lock to its end, a session check's
+ * included. It can outlive {@link _asked}, which gets its outcome after 10 s without an answer.
+ */
+let _out: Promise<unknown> | null = null;
 /** The in-flight {@link probeSession} of this tab, shared by concurrent callers. */
 let _probePromise: Promise<SessionProbeResult> | null = null;
 
@@ -100,18 +127,19 @@ interface RefreshResponseBody {
   tenantType?: string;
 }
 
-function postRefresh(): Promise<Response> {
+function postRefresh(signal: AbortSignal): Promise<Response> {
   return fetch('/api/v1/auth/refresh', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
+    signal,
   });
 }
 
 /**
  * Applies a successful refresh: pushes the new token into the auth store and broadcasts
  * `'refreshed'` to other tabs so they reschedule their proactive-refresh timers. Shared by
- * {@link doRefresh} and {@link probeSession}, so both apply a token the same way.
+ * {@link renewAccessToken} and {@link probeSession}, so both apply a token the same way.
  */
 function applyRefreshedToken(data: RefreshResponseBody): void {
   const store = useAuthStore.getState();
@@ -141,20 +169,11 @@ function applyRefreshedToken(data: RefreshResponseBody): void {
   getSessionChannel()?.post('refreshed');
 }
 
-/**
- * What a refresh found out (change `console-waits-when-sign-in-is-limited`, design D1):
- * - `renewed` — the held token is valid now;
- * - `refused` — the server refused the session (401 or 403). The only outcome that signs out;
- * - `undecided` — no verdict: any other status, a success that is not a token, or no HTTP answer.
- *
- * Every value is a non-empty string, so callers compare it and never test its truthiness.
- */
-export type RenewalOutcome = 'renewed' | 'refused' | 'undecided';
-
 /** One answer of the refresh route, classified: the token comes only with `renewed`. */
 type RefreshAnswer =
   | { readonly outcome: 'renewed'; readonly body: RefreshResponseBody }
-  | { readonly outcome: 'refused' | 'undecided' };
+  | { readonly outcome: 'refused' }
+  | ({ readonly outcome: 'undecided' } & NoVerdict);
 
 /** Whether a success's body is a token this console can hold: a captive portal also answers 200. */
 function isRefreshResponseBody(body: unknown): body is RefreshResponseBody {
@@ -170,34 +189,173 @@ function isRefreshResponseBody(body: unknown): body is RefreshResponseBody {
 
 /**
  * Sends one refresh and classifies its answer. The one place that decides what an answer says about
- * the session, shared by {@link doRefresh} and {@link doProbe}. Never throws.
+ * the session, for {@link renewAccessToken} and {@link probeSession} alike. Never throws.
  *
  * Only a 401 and a 403 are a refusal. A 400 or a 404 is not: Platform answers them for failures of
  * its own, and so does a gateway without the route.
  */
-async function requestRefresh(): Promise<RefreshAnswer> {
+async function requestRefresh(signal: AbortSignal, sentAt: number): Promise<RefreshAnswer> {
+  let end: NoVerdict = { retryAfterSeconds: null, answered: false, sentAt };
   try {
-    const res = await postRefresh();
+    const res = await postRefresh(signal);
     if (res.status === 401 || res.status === 403) return { outcome: 'refused' };
-    if (!res.ok) return { outcome: 'undecided' };
+    end = { ...end, answered: true };
 
-    const body: unknown = await res.json();
-    return isRefreshResponseBody(body) ? { outcome: 'renewed', body } : { outcome: 'undecided' };
+    const body: unknown = res.ok ? await res.json().catch(() => null) : null;
+    if (isRefreshResponseBody(body)) return { outcome: 'renewed', body };
+    end = { ...end, retryAfterSeconds: retryAfterSecondsOf(res.headers.get('Retry-After')) };
   } catch {
-    return { outcome: 'undecided' };
+    // The network failed: no verdict.
+  }
+  return { outcome: 'undecided', ...end };
+}
+
+/** {@link requestRefresh}, given up after 150 s without an answer, so that it frees the Web Lock. */
+async function requestRefreshWithinLimit(): Promise<RefreshAnswer> {
+  const sentAt = Date.now();
+  const controller = new AbortController();
+  let giveUp: (answer: RefreshAnswer) => void = () => undefined;
+  const givenUp = new Promise<RefreshAnswer>((resolve) => {
+    giveUp = resolve;
+  });
+  const limit = startClockTimer(RENEWAL_TIMING.givenUpAfterMs, () => {
+    controller.abort();
+    giveUp({ outcome: 'undecided', retryAfterSeconds: null, answered: false, sentAt });
+  });
+  try {
+    return await Promise.race([requestRefresh(controller.signal, sentAt), givenUp]);
+  } finally {
+    limit.cancel();
   }
 }
 
-/** Sends a refresh and applies its token ({@link applyRefreshedToken}). Never throws. */
-async function doRefresh(): Promise<RenewalOutcome> {
-  const answer = await requestRefresh();
-  if (answer.outcome !== 'renewed') return answer.outcome;
-  try {
-    applyRefreshedToken(answer.body);
-    return 'renewed';
-  } catch {
+/** Runs `body` once no other refresh of this tab, nor of another tab under Web Locks, is out. */
+async function inTurn<T>(body: () => Promise<T>): Promise<T> {
+  // Without Web Locks this is what keeps two refreshes of one tab from presenting the same cookie.
+  while (_out) await _out;
+  const run =
+    typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('verbara-refresh', body)
+      : body();
+  const out = Promise.resolve(run)
+    .catch(() => undefined)
+    .finally(() => {
+      _out = null;
+    });
+  _out = out;
+  return run;
+}
+
+interface RefreshJob {
+  /** The renewal this refresh belongs to; `null` when anything else asked for it. */
+  readonly renewal: Renewal | null;
+  /**
+   * Whether it is the session check. During an impersonation the check still sends its request and
+   * reports the verdict, but applies no token and starts no renewal.
+   */
+  readonly isCheck: boolean;
+  /** Asked when the turn comes: whether the held token has made the refresh unnecessary. */
+  readonly isUnnecessary?: () => boolean;
+}
+
+/**
+ * One refresh of this tab: its turn, its request, and what its answer changes (design D2, D6). The
+ * lock is held for the request only, never for the wait that follows. Never rejects.
+ *
+ * It answers at the refresh's end, or `undecided` after 10 s without one. The refresh then goes on
+ * and its answer still counts, but not as a second one without a verdict.
+ */
+function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
+  const asker = heldSession();
+  const mayRenew = !isImpersonating();
+  /** Nobody signed in, or an impersonation: there is no session to renew. */
+  const canRenew = () => mayRenew && !isImpersonating() && heldSession().userId !== null;
+  /** The renewal that has already counted this refresh, after 10 s without an answer. */
+  let countedIn: Renewal | null = null;
+
+  /** Whether an answer may still say something about the session that sent the request. */
+  const isInEffect = (session: HeldSession) =>
+    isStillHeld(session) && (job.isCheck || !isImpersonating());
+
+  const land = (sender: HeldSession, answer: RefreshAnswer): RenewalOutcome => {
+    if (!isInEffect(sender)) return 'undecided';
+    if (answer.outcome === 'refused') {
+      endRenewal('refused');
+      return 'refused';
+    }
+    if (answer.outcome === 'renewed') {
+      // The refresh cookie belongs to the original sign-in — during an impersonation, the
+      // operator's. Applying its token would install the operator's own token next to the target
+      // tenant while the impersonation stays active, dropping its read-only guard and its
+      // attribution. So the check only reports the verdict and keeps the impersonation token.
+      if (isImpersonating()) return 'renewed';
+      endRenewal('renewed');
+      try {
+        applyRefreshedToken(answer.body);
+        return 'renewed';
+      } catch {
+        return 'undecided';
+      }
+    }
+    if (canRenew()) {
+      if (countedIn === null || countedIn !== currentRenewal()) countNoVerdict(sendRenewalRefresh);
+      waitForNextRefresh(answer);
+    }
     return 'undecided';
-  }
+  };
+
+  const takeTurn = async (): Promise<RenewalOutcome> => {
+    // The renewal was cancelled while this waited, or another refresh opened one meanwhile.
+    const renewal = countedIn ?? job.renewal;
+    if (currentRenewal() !== renewal) return 'undecided';
+
+    const sender = heldSession();
+    if (sender.userId !== asker.userId || sender.tenantId !== asker.tenantId) return 'undecided';
+    if (!job.isCheck && isImpersonating()) return 'undecided';
+    // The renewal's own refresh always reaches the network: only the server can judge the session.
+    if (renewal === null && job.isUnnecessary?.()) return 'renewed';
+
+    return land(sender, await requestRefreshWithinLimit());
+  };
+
+  return new Promise((resolve) => {
+    const noAnswerYet = mayRenew
+      ? startClockTimer(RENEWAL_TIMING.noAnswerAfterMs, () => {
+          if (isInEffect(asker) && canRenew() && currentRenewal() === job.renewal) {
+            countedIn = countNoVerdict(sendRenewalRefresh);
+          }
+          resolve('undecided');
+        })
+      : null;
+
+    inTurn(takeTurn)
+      .catch(() =>
+        // The lock could not be had: nothing was sent, which says nothing about the session.
+        land(asker, {
+          outcome: 'undecided',
+          retryAfterSeconds: null,
+          answered: false,
+          sentAt: Date.now(),
+        }),
+      )
+      .then(resolve, () => resolve('undecided'))
+      .finally(() => noAnswerYet?.cancel());
+  });
+}
+
+/** {@link runRefresh}, shared with whoever asks for a refresh before it has an outcome. */
+function askForRefresh(job: RefreshJob, forced: boolean): Promise<RenewalOutcome> {
+  const asked: AskedRefresh = { outcome: runRefresh(job), forced, session: heldSession() };
+  _asked = asked;
+  void asked.outcome.then(() => {
+    if (_asked === asked) _asked = null;
+  });
+  return asked.outcome;
+}
+
+/** The renewal's next refresh, when its wait is over. */
+function sendRenewalRefresh(renewal: Renewal): void {
+  void askForRefresh({ renewal, isCheck: false }, true);
 }
 
 /**
@@ -232,15 +390,19 @@ function stillHoldsRejected(rejectedToken: string | null): boolean {
 }
 
 /**
- * Refreshes the access token, deduplicated per-tab via `_refreshPromise` and
+ * Refreshes the access token, deduplicated per-tab via `_asked` and
  * serialized across tabs via the Web Locks API (`'verbara-refresh'`). When
- * `navigator.locks` is unavailable the per-tab dedupe still applies and we fall
- * straight through to {@link doRefresh}.
+ * `navigator.locks` is unavailable the per-tab dedupe still applies and the
+ * request is sent without a lock.
  *
  * Resolves to a {@link RenewalOutcome}: `renewed` when the token is now valid
  * (including the "another tab already refreshed" fast-path), and callers log out
  * only on `refused`. Exported so the session manager can trigger proactive
  * refreshes.
+ *
+ * While the renewal waits, it answers `undecided` and sends nothing: only the renewal decides when
+ * the next refresh goes out (design D2). A refresh that is out and has had no answer for 10 s gives
+ * the same.
  *
  * A number is the `minValidityMs` of {@link RefreshOptions} (the session manager's form). With
  * `force`, the held-token fast path is replaced by the token comparison of {@link RefreshOptions}.
@@ -255,7 +417,7 @@ export function renewAccessToken(options?: number | RefreshOptions): Promise<Ren
 
 async function refreshWith(opts: RefreshOptions, mayJoin: boolean): Promise<RenewalOutcome> {
   // A call that may not join (a forced re-issue) waits for whatever is in flight, then runs its own.
-  if (!mayJoin) while (_refreshPromise) await _refreshPromise;
+  if (!mayJoin) while (_asked) await _asked.outcome;
 
   // The refresh cookie belongs to the operator's own sign-in: during an impersonation a refresh
   // would install the operator's token next to the impersonated tenant (H17, design D3). Like the
@@ -266,9 +428,10 @@ async function refreshWith(opts: RefreshOptions, mayJoin: boolean): Promise<Rene
     return Date.now() < impersonation.expiresAt ? 'renewed' : 'undecided';
   }
 
-  if (_refreshPromise && mayJoin) {
-    const inFlightWasForced = _refreshForced;
-    const shared = await _refreshPromise;
+  // Another session's refresh, still out after a sign-out, says nothing about this one.
+  if (_asked && mayJoin && isStillHeld(_asked.session)) {
+    const inFlightWasForced = _asked.forced;
+    const shared = await _asked.outcome;
     if (
       !opts.force ||
       inFlightWasForced ||
@@ -280,32 +443,18 @@ async function refreshWith(opts: RefreshOptions, mayJoin: boolean): Promise<Rene
     // The shared call was unforced and kept the rejected token: one forced call of our own.
     return refreshWith(opts, false);
   }
-  _refreshForced = opts.force === true;
-  _refreshPromise = (async () => {
-    try {
-      // Never overlap a session probe in this tab: without Web Locks the two POSTs would present
-      // the same refresh cookie concurrently. (With Web Locks the lock already serializes them.)
-      if (_probePromise) await _probePromise;
-      if (typeof navigator !== 'undefined' && navigator.locks) {
-        return await navigator.locks.request('verbara-refresh', async () => {
-          if (opts.force) {
-            // An earlier forced refresh in this tab already replaced the rejected token.
-            if (!stillHoldsRejected(opts.rejectedToken)) return 'renewed';
-            return doRefresh();
-          }
-          // Another tab may have refreshed while we waited for the lock.
-          if (heldTokenStaysValid(opts.minValidityMs)) return 'renewed';
-          return doRefresh();
-        });
-      }
-      return await doRefresh();
-    } finally {
-      _refreshPromise = null;
-      _refreshForced = false;
-    }
-  })();
+  if (currentRenewal()) return 'undecided';
 
-  return _refreshPromise;
+  // An earlier forced refresh in this tab may have replaced the rejected token, or another refresh
+  // may have landed while this one waited for the lock. Without Web Locks an unforced call always
+  // asks the server.
+  const isUnnecessary = () => {
+    if (typeof navigator === 'undefined' || !navigator.locks) return false;
+    return opts.force
+      ? !stillHoldsRejected(opts.rejectedToken)
+      : heldTokenStaysValid(opts.minValidityMs);
+  };
+  return askForRefresh({ renewal: null, isCheck: false, isUnnecessary }, opts.force === true);
 }
 
 /**
@@ -323,19 +472,6 @@ const PROBE_RESULT = {
   undecided: 'unknown',
 } as const satisfies Record<RenewalOutcome, SessionProbeResult>;
 
-async function doProbe(): Promise<SessionProbeResult> {
-  const answer = await requestRefresh();
-
-  // The refresh cookie belongs to the original sign-in — during an impersonation, the operator's.
-  // Applying its token would install the operator's own token next to the target tenant while the
-  // impersonation stays active, dropping its read-only guard and its attribution. So the probe only
-  // reports the verdict and keeps the impersonation token.
-  if (answer.outcome === 'renewed' && !useAuthStore.getState().impersonation?.active) {
-    applyRefreshedToken(answer.body);
-  }
-  return PROBE_RESULT[answer.outcome];
-}
-
 /**
  * Asks the server whether the session still exists, by a REAL `POST /api/v1/auth/refresh`.
  *
@@ -346,26 +482,22 @@ async function doProbe(): Promise<SessionProbeResult> {
  * probes in one tab share one request.
  *
  * On `active` the new token is applied exactly as {@link renewAccessToken} applies one, except
- * while an impersonation is active (see {@link doProbe}). Never throws.
+ * while an impersonation is active. While a renewal is in progress it answers `unknown` and sends
+ * nothing. Never throws.
  */
 export function probeSession(): Promise<SessionProbeResult> {
   if (_probePromise) return _probePromise;
 
-  _probePromise = (async () => {
-    try {
-      if (_refreshPromise) await _refreshPromise;
-      if (typeof navigator !== 'undefined' && navigator.locks) {
-        return await navigator.locks.request('verbara-refresh', () => doProbe());
-      }
-      return await doProbe();
-    } catch {
-      return 'unknown' as const;
-    } finally {
-      _probePromise = null;
-    }
-  })();
+  if (currentRenewal()) return Promise.resolve('unknown');
 
-  return _probePromise;
+  const probe = runRefresh({ renewal: null, isCheck: true }).then(
+    (outcome) => PROBE_RESULT[outcome],
+  );
+  _probePromise = probe;
+  void probe.then(() => {
+    if (_probePromise === probe) _probePromise = null;
+  });
+  return probe;
 }
 
 /**
