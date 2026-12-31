@@ -6,11 +6,12 @@ import {
   isPaymentRequiredProblemDetails,
   usePaymentRequiredStore,
 } from '@/core/licensing';
-import { ApiError, retryAfterSecondsOf } from './api-error';
+import { ApiError, retryAfterSecondsOf, unboundedRetryAfterSecondsOf } from './api-error';
 import { startClockTimer } from './clock-timer';
 import { queryClient } from './query-client';
 import { takeRefreshTurn, type RefreshTurn } from './refresh-turn';
 import {
+  OfflineActionError,
   SessionWaitingError,
   isHeldTokenRejected,
   isHeldTokenUsable,
@@ -223,7 +224,8 @@ async function requestRefresh(signal: AbortSignal, sentAt: number): Promise<Refr
 
     const body: unknown = res.ok ? await res.json().catch(() => null) : null;
     if (isRefreshResponseBody(body)) return { outcome: 'renewed', body };
-    end = { ...end, retryAfterSeconds: retryAfterSecondsOf(res.headers.get('Retry-After')) };
+    const retryAfterSeconds = unboundedRetryAfterSecondsOf(res.headers.get('Retry-After'));
+    end = { ...end, retryAfterSeconds };
   } catch {
     // The network failed: no verdict.
   }
@@ -702,7 +704,8 @@ async function ensureTokenBeforeRequest(turn: RequestTurn): Promise<void> {
  * the token is renewed before the request's one deadline ({@link waitForToken}).
  *
  * An action issued offline ends 10 s after it was issued, whatever became of it, and is not sent
- * later. The browser's word is used for this limit only, never to decide whether to try.
+ * later. The browser's word is used for this limit and for the text of a failed network
+ * ({@link OfflineActionError}), never to decide whether to try.
  *
  * Shared by both fetch variants so their 401 semantics cannot drift.
  */
@@ -716,7 +719,12 @@ async function sendWithUnauthorizedRecovery<R>(
   const send = () =>
     endsAt === null
       ? execute(config)
-      : sendBefore(endsAt, config.signal, (signal) => execute({ ...config, signal }));
+      : sendBefore(endsAt, config.signal, (signal) => execute({ ...config, signal })).catch(
+          (err: unknown) => {
+            // What `fetch` rejects with when the network fails; its own text is English.
+            throw err instanceof TypeError ? new OfflineActionError({ cause: err }) : err;
+          },
+        );
 
   await ensureTokenBeforeRequest(turn);
 

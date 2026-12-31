@@ -31,6 +31,17 @@ export class SessionWaitingError extends Error {
   }
 }
 
+/**
+ * An action issued offline got no answer. Its `message` is the localized text itself, as in
+ * {@link SessionWaitingError}. Still a `TypeError`, as every failed network is.
+ */
+export class OfflineActionError extends TypeError {
+  constructor(options?: ErrorOptions) {
+    super(i18n.t(SESSION_RENEWAL_KEYS.requestOffline, { ns: 'common' }), options);
+    this.name = 'OfflineActionError';
+  }
+}
+
 /** One request, from its start to its end, its retry after a 401 included. */
 export interface RequestTurn {
   /** Who issued it. It is not sent for anybody else. */

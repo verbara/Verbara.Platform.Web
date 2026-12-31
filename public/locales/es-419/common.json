@@ -13,7 +13,8 @@
       "paused": "Tu sesión sigue iniciada, pero todavía no se renovó. La consola lo sigue intentando sola, con menos frecuencia, así que no hace falta recargar. Mientras tanto, es posible que esta página no se actualice y que las acciones fallen.",
       "tryNow": "Intentar ahora",
       "signIn": "Ir a la página de inicio de sesión",
-      "requestWaiting": "No se envió porque tu sesión está esperando para renovarse. Inténtalo de nuevo en un momento."
+      "requestWaiting": "No se envió porque tu sesión está esperando para renovarse. Inténtalo de nuevo en un momento.",
+      "requestOffline": "No hay conexión de red, así que esto no se pudo completar. Revisa tu conexión e inténtalo de nuevo."
     }
   },
   "app": {

@@ -52,7 +52,10 @@ export type RenewalOutcome = 'renewed' | 'refused' | 'replaced' | 'undecided';
 
 /** A refresh that ended without a verdict. */
 export interface NoVerdict {
-  /** The answer's `Retry-After`, when it is a positive whole number of seconds. */
+  /**
+   * The answer's `Retry-After`, when it is a positive whole number of seconds. However large it is
+   * (`Infinity` included), it counts as {@link RENEWAL_TIMING.retryAfterCapMs} at most.
+   */
   readonly retryAfterSeconds: number | null;
   /** Whether there was an HTTP answer at all. */
   readonly answered: boolean;
@@ -260,7 +263,8 @@ export function tryNow(): void {
 
 /**
  * The browser reports that the network is back. Only a hint, and only for a refresh that got no HTTP
- * answer: it brings the next one forward, never back, and the count starts again.
+ * answer: it brings the next one forward, never back, and the count starts again. One that fell due
+ * during a sleep, and whose timer has not run yet, gets its time within the 10 s too.
  */
 function onNetworkBack(): void {
   const renewal = _renewal;
@@ -275,7 +279,10 @@ function onNetworkBack(): void {
   const sinceSent = Math.max(Date.now() - renewal.last.sentAt, 0);
   const ms = Math.max(Math.round(Math.random() * onlineWithinMs), onlineMinGapMs - sinceSent);
   const { nextRefreshAt } = useSessionRenewalStore.getState();
-  if (nextRefreshAt === null || Date.now() + ms < nextRefreshAt) armWait(renewal, ms);
+  const isOverdue = nextRefreshAt !== null && nextRefreshAt <= Date.now();
+  if (nextRefreshAt === null || isOverdue || Date.now() + ms < nextRefreshAt) {
+    armWait(renewal, ms);
+  }
 }
 
 /**

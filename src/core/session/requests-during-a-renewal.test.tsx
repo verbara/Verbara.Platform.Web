@@ -38,7 +38,7 @@ const COMMON = Object.fromEntries(
     lng,
     JSON.parse(
       readFileSync(resolve(process.cwd(), `public/locales/${lng}/common.json`), 'utf-8'),
-    ) as { session: { renewal: { requestWaiting: string } } },
+    ) as { session: { renewal: { requestWaiting: string; requestOffline: string } } },
   ]),
 );
 const waitingText = (lng: string) => COMMON[lng]?.session.renewal.requestWaiting;
@@ -745,6 +745,50 @@ describe('a transfer', () => {
 });
 
 describe('a request issued while the browser is offline', () => {
+  it.each(LOCALES)('Action_ShouldFailWithTheLocalizedText_In_%s', async (lng) => {
+    await i18next.changeLanguage(lng);
+    installPlatform({ answer: cut });
+    const tab = await openTab(VALID);
+    reportNetwork(false);
+
+    const requests = VARIANTS.map((variant) => tab.request(variant));
+    await advance(0);
+
+    const { requestOffline } = COMMON[lng]!.session.renewal;
+    for (const request of requests) {
+      expect(request).toMatchObject({ at: 0, error: { message: requestOffline } });
+      expect((request.error as Error).cause).toBeInstanceOf(TypeError);
+    }
+  });
+
+  it('Action_ShouldKeepPlatformsRefusal_WhenItIsAnsweredAfterAll', async () => {
+    installPlatform({ answer: status(409) });
+    const tab = await openTab(VALID);
+    reportNetwork(false);
+
+    const request = tab.request();
+    await advance(0);
+
+    expect(request.error).toMatchObject({ name: 'ApiError', status: 409 });
+  });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'Action_ShouldFailAt10SecondsAndBeAborted_WhenItIsA_%s',
+    async (method) => {
+      installPlatform({ answer: silence });
+      const tab = await openTab(VALID);
+      reportNetwork(false);
+
+      const request = tab.request('customFetch', undefined, method);
+      await advance(9_999);
+      expect(request).toEqual(PENDING);
+      await advance(1);
+
+      expect(request).toMatchObject({ at: 10_000, ok: false });
+      expect(sent[0]?.signal?.aborted).toBe(true);
+    },
+  );
+
   it('Action_ShouldFailWithin10SecondsOfThePress_WhenItIsAnswered401OnTheWay', async () => {
     installPlatform({
       refresh: [after(3_000, minted('t1'))],

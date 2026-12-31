@@ -247,8 +247,12 @@ describe('the wait after a refresh without a verdict', () => {
     });
   });
 
-  it('Wait_ShouldCountRetryAfterAs900Seconds_WhenItIsADay', async () => {
-    installPlatform(status(429, '86400'));
+  it.each([
+    ['a day', '86400'],
+    ['too large for a safe integer', '99999999999999999999'],
+    ['too large for a number', '9'.repeat(400)],
+  ])('Wait_ShouldCountRetryAfterAs900Seconds_WhenItIs %s', async (_case, retryAfter) => {
+    installPlatform(status(429, retryAfter));
     const tab = await openTab();
 
     void tab.renewAccessToken();
@@ -516,6 +520,24 @@ describe('a wait, the clock and the network', () => {
 
     expect((sentAt[before] ?? 0) - lastSent).toBe(at);
   });
+
+  it.each([0, 0.5, TOP])(
+    'Refresh_ShouldBeSentWithin10Seconds_WhenTheWaitEndedAsleepAndTheDrawIs%d',
+    async (draw) => {
+      await openPausedTab(cut);
+      await advance(1_000);
+      const before = sentAt.length;
+      sleep(60 * MINUTE);
+      drawAlways(draw);
+
+      const reportedAt = Date.now() - startedAt;
+      reportNetworkBack();
+      await advance(10_000);
+
+      expect(sentAt.length).toBeGreaterThan(before);
+      expect((sentAt[before] ?? 0) - reportedAt).toBe(Math.round(draw * 10_000));
+    },
+  );
 
   it('Count_ShouldStartAgain_WhenTheNetworkIsBack', async () => {
     const tab = await openPausedTab(cut);

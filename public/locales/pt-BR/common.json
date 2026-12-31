@@ -13,7 +13,8 @@
       "paused": "Você continua conectado, mas sua sessão ainda não foi renovada. O console continua tentando sozinho, com menos frequência, então não é preciso recarregar. Até lá, esta página pode não ser atualizada e as ações podem falhar.",
       "tryNow": "Tentar agora",
       "signIn": "Ir para a página de login",
-      "requestWaiting": "Não foi enviado porque sua sessão está aguardando renovação. Tente novamente em instantes."
+      "requestWaiting": "Não foi enviado porque sua sessão está aguardando renovação. Tente novamente em instantes.",
+      "requestOffline": "Não há conexão de rede, então isto não pôde ser concluído. Verifique sua conexão e tente novamente."
     }
   },
   "app": {

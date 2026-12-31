@@ -104,12 +104,14 @@ async function openConsole(validForMs = -1) {
   vi.resetModules();
   const { useAuthStore } = await import('@/core/auth/auth-store');
   const client = await import('./client');
+  const { useSessionRenewalStore } = await import('./session-renewal');
   useAuthStore
     .getState()
     .setAuth(HELD_TOKEN, Date.now() + validForMs, USER, TENANT, ['users:user:view'], {});
   return {
     ...client,
     store: useAuthStore,
+    phase: () => useSessionRenewalStore.getState().phase,
     session: () => {
       const { user, accessToken } = useAuthStore.getState();
       return { user: user?.id ?? null, token: accessToken, openedAt: assignedHref };
@@ -229,6 +231,7 @@ describe.each(answersWith('undecided'))(
 
       expect(sent).toEqual(['refresh']);
       expect(page.session()).toEqual(STILL_SIGNED_IN);
+      expect(page.phase()).toBe('waiting');
     });
 
     it('Request_ShouldNotBeSentAgainAndKeepTheSession_WhenPlatformAnsweredIt401', async () => {
@@ -239,6 +242,7 @@ describe.each(answersWith('undecided'))(
 
       expect(sent).toEqual([`Bearer ${HELD_TOKEN}`, 'refresh']);
       expect(page.session()).toEqual(STILL_SIGNED_IN);
+      expect(page.phase()).toBe('waiting');
     });
   },
 );

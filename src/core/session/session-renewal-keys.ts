@@ -7,9 +7,13 @@ export const SESSION_RENEWAL_NOTICE_KEYS = {
   'session-renewal-paused': 'session.renewal.paused',
 } as const;
 
-/** The notice's controls, and the text of a request that was not sent because of the wait. */
+/**
+ * The notice's controls, and the texts of a request that was not sent because of the wait and of an
+ * action that got no answer offline.
+ */
 export const SESSION_RENEWAL_KEYS = {
   tryNow: 'session.renewal.tryNow',
   signIn: 'session.renewal.signIn',
   requestWaiting: 'session.renewal.requestWaiting',
+  requestOffline: 'session.renewal.requestOffline',
 } as const;

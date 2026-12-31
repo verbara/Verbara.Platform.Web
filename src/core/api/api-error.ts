@@ -134,9 +134,18 @@ export class ApiError extends Error {
  * The HTTP-date form is not read: Platform sends seconds.
  */
 export function retryAfterSecondsOf(value: string | null): number | null {
+  const seconds = unboundedRetryAfterSecondsOf(value);
+  return Number.isSafeInteger(seconds) ? seconds : null;
+}
+
+/**
+ * {@link retryAfterSecondsOf} without its upper limit, for a caller that caps the number and never
+ * shows it: a value no number can hold is `Infinity`.
+ */
+export function unboundedRetryAfterSecondsOf(value: string | null): number | null {
   if (value === null || !/^\d+$/.test(value)) return null;
   const seconds = Number(value);
-  return seconds > 0 && Number.isSafeInteger(seconds) ? seconds : null;
+  return seconds > 0 ? seconds : null;
 }
 
 export function isApiError(err: unknown): err is ApiError {

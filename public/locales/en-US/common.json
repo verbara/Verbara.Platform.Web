@@ -13,7 +13,8 @@
       "paused": "You are still signed in, but your session has not been renewed yet. The console keeps trying by itself, less often, so there is no need to reload. Until then, this page may not update and actions may fail.",
       "tryNow": "Try now",
       "signIn": "Go to the sign-in page",
-      "requestWaiting": "This was not sent because your session is waiting to be renewed. Try again in a moment."
+      "requestWaiting": "This was not sent because your session is waiting to be renewed. Try again in a moment.",
+      "requestOffline": "There is no network connection, so this could not be completed. Check your connection and try again."
     }
   },
   "app": {

@@ -345,6 +345,25 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('the idle timeout during a renewal', () => {
+  it('IdleTimeout_ShouldSignTheUserOut_WhenTheRenewalIsPaused', async () => {
+    answers = [status(503)];
+    // Signed in with no idle limit of the tenant's own: 30 minutes.
+    const tab = await openTab(10 * MINUTE);
+
+    await advance(30 * MINUTE - 1);
+    expect({ user: tab.user(), phase: tab.renewal() }).toEqual({ user: USER.id, phase: 'paused' });
+    expect(events).toEqual([]);
+    await advance(1);
+
+    expect(events).toEqual(['signed-out', 'open:/login']);
+    expect({ user: tab.user(), phase: tab.renewal() }).toEqual({ user: null, phase: 'idle' });
+    const sent = refreshes.length;
+    await advance(30 * MINUTE);
+    expect(refreshes).toHaveLength(sent);
+  });
+});
+
 describe('a session check without a verdict', () => {
   it.each([
     ['429', status(429, '60'), MINUTE],
