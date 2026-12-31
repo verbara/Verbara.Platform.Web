@@ -12,6 +12,9 @@ import { test, expect, waitForAppReady } from '../../fixtures/auth.fixture';
  * calls through to Platform again. Every assertion reads `data-*` attributes and URLs, so it holds
  * in every locale.
  *
+ * The last two tests press an action while the browser is offline: it fails on screen, and it is not
+ * sent when the network returns. Its text is accepted in any of the console's locales.
+ *
  * Requires the console served at the suite's `baseURL` (the lab stack from
  * `docker/docker-compose.full.yml`). Run with
  * `E2E_FULL_STACK=true npm run e2e -- tests/auth/session-renewal.spec.ts`.
@@ -205,6 +208,104 @@ test.describe('Session renewal (full stack, stubbed refreshes)', () => {
 
       expect(visited).not.toContain('/login');
       expect(shortestGap(interruption.refreshesSentAt)).toBeGreaterThanOrEqual(noVerdict.minWaitMs);
+    });
+  }
+});
+
+const TEAMS_PATH = '/api/v1/admin/teams';
+const USERS_PATH = '/api/v1/admin/users';
+
+/** The text of an action that got no answer offline, in every locale the console ships. */
+const OFFLINE_TEXTS = ['en-US', 'es-419', 'pt-BR'].map(
+  (locale) =>
+    (
+      JSON.parse(
+        readFileSync(resolve(process.cwd(), `public/locales/${locale}/common.json`), 'utf-8'),
+      ) as { session: { renewal: { requestOffline: string } } }
+    ).session.renewal.requestOffline,
+);
+
+interface OfflineAction {
+  readonly name: string;
+  /** Whether the request is held unanswered, instead of failing at once as an offline one does. */
+  readonly isHeld: boolean;
+  /** When the action fails on screen, counted from the click. */
+  readonly failsAfterMs: number;
+  readonly failsBeforeMs: number;
+}
+
+const OFFLINE_ACTIONS: readonly OfflineAction[] = [
+  { name: 'the network refuses', isHeld: false, failsAfterMs: 0, failsBeforeMs: 5_000 },
+  // The console's own limit is 10 s; the rest is for a slow machine.
+  { name: 'nobody answers', isHeld: true, failsAfterMs: 9_500, failsBeforeMs: 13_000 },
+];
+
+test.describe('An action pressed offline (full stack)', () => {
+  test.skip(!SHOULD_RUN, 'requires E2E_FULL_STACK=true and docker-compose.full.yml');
+
+  for (const action of OFFLINE_ACTIONS) {
+    test(`an action that ${action.name} fails on screen and is not sent later`, async ({
+      demoAdminPage: page,
+    }) => {
+      test.setTimeout(TEST_BUDGET);
+      const teamName = `e2e-offline-${Date.now()}`;
+      await page.goto('/admin/teams');
+      await waitForAppReady(page);
+      await page.getByTestId('teams-create-btn').click();
+      await page.getByTestId('team-form-name').fill(teamName);
+
+      let sent = 0;
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === TEAMS_PATH)
+          sent += 1;
+      });
+      const held: Route[] = [];
+      if (action.isHeld) {
+        await page.route(`**${TEAMS_PATH}`, async (route) => {
+          if (route.request().method() === 'POST') held.push(route);
+          else await route.continue();
+        });
+      }
+
+      await page.context().setOffline(true);
+      expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+      const pressedAt = performance.now();
+      await page.getByTestId('team-form-submit').click();
+
+      const failure = page.locator('[data-sonner-toast][data-type="error"] [data-title]');
+      await expect(failure).toBeVisible({ timeout: action.failsBeforeMs });
+      expect(performance.now() - pressedAt).toBeGreaterThanOrEqual(action.failsAfterMs);
+      expect(OFFLINE_TEXTS).toContain((await failure.innerText()).trim());
+      await expect(page.getByTestId('team-form-name')).toHaveValue(teamName);
+      expect(sent).toBe(1);
+      expect(held).toHaveLength(action.isHeld ? 1 : 0);
+
+      await page.context().setOffline(false);
+      expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+      // The console gave the held request up, so letting it go now must reach nobody.
+      for (const route of held) await route.continue();
+
+      // A read that starts after the network returned: an action kept for later would go before it.
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('team-form-name')).toBeHidden();
+      const usersRead = page.waitForResponse(
+        (response) => response.status() === 200 && new URL(response.url()).pathname === USERS_PATH,
+      );
+      await page.getByTestId('sidebar-link-users').click();
+      await usersRead;
+      expect(sent).toBe(1);
+
+      // Platform's own list has the last word.
+      const teamsRead = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' &&
+          response.status() === 200 &&
+          new URL(response.url()).pathname === TEAMS_PATH,
+      );
+      await page.goto('/admin/teams');
+      const { items } = (await (await teamsRead).json()) as { items: { name: string }[] };
+      expect(items.map((team) => team.name)).not.toContain(teamName);
+      expect(sent).toBe(1);
     });
   }
 });
