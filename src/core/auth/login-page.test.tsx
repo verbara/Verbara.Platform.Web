@@ -16,6 +16,7 @@ import ptCommon from '../../../public/locales/pt-BR/common.json';
 import { setBrandingFetch, useBrandingStore } from '@/core/branding';
 import { useAuthStore } from './auth-store';
 import { LoginPage } from './login-page';
+import { THROTTLED_BODY_TEXTS, throttledAnswers } from '@/test/throttled-answers';
 
 type Locale = 'en-US' | 'es-419' | 'pt-BR';
 
@@ -512,6 +513,101 @@ describe('LoginPage coded sign-in 403s (Platform v2.29.0)', () => {
   );
 });
 
+describe('LoginPage when Platform asks to wait (429)', () => {
+  const FIELDS = {
+    password: { 'login-email': 'ana@demo.test', 'login-password': 'Correct-Horse-1' },
+    'api-key': { 'login-apikey-input': 'vk_key' },
+  };
+  const SUBMIT = { password: 'login-submit', 'api-key': 'login-apikey-submit' };
+
+  function fieldValues(form: keyof typeof FIELDS) {
+    return Object.fromEntries(
+      Object.keys(FIELDS[form]).map((id) => [id, screen.getByTestId<HTMLInputElement>(id).value]),
+    );
+  }
+
+  describe.each(SIGN_IN_FORMS)('the %s form', (form, route, submit) => {
+    it.each(throttledAnswers('60'))(
+      'Form_ShouldNameTheWaitKeepTheFieldsAndStoreNoToken_WhenThe429Carries %s',
+      async (_body, answer) => {
+        answers[route] = answer;
+        await renderLogin();
+
+        await submit();
+
+        expect({
+          error: loginError(),
+          fields: fieldValues(form),
+          accessToken: useAuthStore.getState().accessToken,
+          path: currentPath(),
+        }).toEqual({
+          error: { code: 'rate-limited', text: 'Wait 60 seconds and try again.' },
+          fields: FIELDS[form],
+          accessToken: null,
+          path: '/login',
+        });
+        for (const text of THROTTLED_BODY_TEXTS) expect(pageHtml()).not.toContain(text);
+      },
+    );
+
+    it.each([
+      ['1', 'Wait 1 second and try again.'],
+      ['121', 'Wait 3 minutes and try again.'],
+      ['900', 'Wait 15 minutes and try again.'],
+      ['0', 'Wait a moment and try again.'],
+      ['-5', 'Wait a moment and try again.'],
+      ['1.5', 'Wait a moment and try again.'],
+      ['Wed, 30 Dec 2026 02:53:08 GMT', 'Wait a moment and try again.'],
+      [null, 'Wait a moment and try again.'],
+    ])('Form_ShouldReadOnlyAWholeNumber_WhenRetryAfterIs %s', async (retryAfter, text) => {
+      answers[route] = throttledAnswers(retryAfter)[0]![1];
+      await renderLogin();
+
+      await submit();
+
+      expect(loginError()).toEqual({ code: 'rate-limited', text });
+    });
+
+    it.each([
+      ['es-419', 'Espera 60 segundos e inténtalo de nuevo.'],
+      ['pt-BR', 'Aguarde 60 segundos e tente novamente.'],
+    ] as const)('Form_ShouldShowTheLocaleText_InLocale %s', async (lng, text) => {
+      answers[route] = throttledAnswers('60')[0]![1];
+      await renderLogin({ lng });
+
+      await submit();
+
+      expect(loginError()).toEqual({ code: 'rate-limited', text });
+    });
+
+    it('Form_ShouldSendNothingByItselfAndStayUsable_WhenTheWaitIsOver', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      try {
+        answers[route] = throttledAnswers('60')[0]![1];
+        await renderLogin();
+        if (form === 'api-key') fireEvent.click(screen.getByTestId('login-apikey-toggle'));
+        for (const [id, value] of Object.entries(FIELDS[form])) {
+          fireEvent.change(screen.getByTestId(id), { target: { value } });
+        }
+        fireEvent.click(screen.getByTestId(SUBMIT[form]));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(screen.getByTestId(SUBMIT[form])).toBeEnabled();
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10 * 60_000);
+        });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(loginError()?.code).toBe('rate-limited');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+});
+
 /** The MFA step's message element, or `null` when none is shown. */
 function mfaError() {
   const el = screen.queryByTestId('login-mfa-error');
@@ -667,6 +763,36 @@ describe('MfaVerify step errors that keep the user on the code screen', () => {
       });
       expect(pageHtml()).not.toContain('Invalid or expired challenge token');
       expect(pageHtml()).not.toContain('An unexpected error occurred');
+    },
+  );
+});
+
+describe('MfaVerify when Platform asks to wait (429)', () => {
+  it.each(throttledAnswers('60'))(
+    'MfaVerify_ShouldKeepTheRecoveryCodeAndNameNoNumber_WhenThe429Carries %s',
+    async (_body, answer) => {
+      answers['/api/v1/auth/mfa/verify'] = answer;
+      useAuthStore.getState().setMfaPending('mfa-challenge-1', 'ana@demo.test');
+      await renderLogin();
+
+      fireEvent.click(screen.getByTestId('login-mfa-use-recovery'));
+      fireEvent.change(screen.getByTestId('login-mfa-recovery-input'), {
+        target: { value: 'AAAA-1111' },
+      });
+      fireEvent.click(screen.getByTestId('login-mfa-submit'));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      await settle();
+
+      expect({
+        mfaError: mfaError(),
+        code: screen.getByTestId<HTMLInputElement>('login-mfa-recovery-input').value,
+        mfaPending: useAuthStore.getState().mfaPending,
+      }).toEqual({
+        mfaError: { code: 'rate-limited', text: 'Wait a moment and try again.' },
+        code: 'AAAA-1111',
+        mfaPending: PENDING_CHALLENGE,
+      });
+      for (const text of THROTTLED_BODY_TEXTS) expect(pageHtml()).not.toContain(text);
     },
   );
 });

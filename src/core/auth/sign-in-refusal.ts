@@ -11,7 +11,9 @@
  * which is how an older Platform's answers are handled.
  */
 
+import type { TFunction } from 'i18next';
 import { machineCodeOf } from '@/core/api/api-error';
+import { waitMessage } from '@/core/api/wait-message';
 
 /** Why a sign-in on the login page did not complete. */
 export type SignInErrorCode =
@@ -21,14 +23,18 @@ export type SignInErrorCode =
   | 'invalid-key'
   | 'sso-no-tenant'
   | 'tenant-suspended'
-  | 'tenant-pending-deletion';
+  | 'tenant-pending-deletion'
+  | 'rate-limited';
 
 /**
- * The `common` translation key of each code. A `Record`, so a new code fails the build until it
- * has a key; every key exists in all three locales (asserted by the login page's tests, because
- * the parity gate cannot see a key missing from all three).
+ * The `common` translation key of each code but `rate-limited`, whose text is the wait message
+ * ({@link signInErrorText}). A `Record`, so a new code fails the build until it has a key; every
+ * key exists in all three locales (asserted by the login page's tests, because the parity gate
+ * cannot see a key missing from all three).
  */
-export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInErrorCode, string>> = {
+export const SIGN_IN_ERROR_KEYS: Readonly<
+  Record<Exclude<SignInErrorCode, 'rate-limited'>, string>
+> = {
   'invalid-credentials': 'auth.invalid_credentials',
   'account-inactive': 'auth.account_not_active',
   'account-locked': 'auth.account_locked',
@@ -37,6 +43,17 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInErrorCode, string>> = {
   'tenant-suspended': 'auth.tenant_suspended',
   'tenant-pending-deletion': 'auth.tenant_pending_deletion',
 };
+
+/** The text of a sign-in error. `retryAfterSeconds` matters to `rate-limited` only. */
+export function signInErrorText(
+  code: SignInErrorCode,
+  retryAfterSeconds: number | null,
+  t: TFunction,
+): string {
+  return code === 'rate-limited'
+    ? waitMessage(retryAfterSeconds, t)
+    : String(t(SIGN_IN_ERROR_KEYS[code]));
+}
 
 /** The 403 codes a sign-in route may carry in `error` (Platform v2.29.0+), and nothing else. */
 const SIGN_IN_403_CODES: readonly SignInErrorCode[] = [
@@ -63,16 +80,18 @@ function forbiddenRefusalCode(body: unknown): SignInErrorCode {
 export function passwordRefusalCode(status: number, body: unknown): SignInErrorCode {
   if (status === 403) return forbiddenRefusalCode(body);
   if (status === 423) return 'account-locked';
+  if (status === 429) return 'rate-limited';
   // 401 (unknown email or wrong password) and any other failure keep the message shown before.
   return 'invalid-credentials';
 }
 
 /**
  * The code for a refused `POST /api/v1/auth/login/apikey`: a 403 is the key owner's account or its
- * tenant, read as for the password form; any other failure is an invalid key.
+ * tenant, read as for the password form; a 429 asks to wait; any other failure is an invalid key.
  */
 export function apiKeyRefusalCode(status: number, body: unknown): SignInErrorCode {
-  return status === 403 ? forbiddenRefusalCode(body) : 'invalid-key';
+  if (status === 403) return forbiddenRefusalCode(body);
+  return status === 429 ? 'rate-limited' : 'invalid-key';
 }
 
 /** Why the MFA step did not complete, when the user stays on it or goes back to sign in. */
@@ -150,24 +169,40 @@ export function loginNoticeCode(reason: string | null): LoginNoticeCode | null {
 }
 
 /** Why a password reset did not complete (design D8, H4). */
-export type ResetRefusalCode = 'reset-policy' | 'reset-invalid' | 'reset-failed';
+export type ResetRefusalCode =
+  'reset-policy' | 'reset-invalid' | 'reset-failed' | 'reset-rate-limited';
 
-/** The `common` translation key of each reset refusal. */
-export const RESET_REFUSAL_KEYS: Readonly<Record<ResetRefusalCode, string>> = {
+/** The `common` translation key of each reset refusal but `reset-rate-limited`, the wait message. */
+const RESET_REFUSAL_KEYS: Readonly<
+  Record<Exclude<ResetRefusalCode, 'reset-rate-limited'>, string>
+> = {
   'reset-policy': 'auth.reset_policy',
   'reset-invalid': 'auth.reset_invalid',
   'reset-failed': 'auth.reset_failed',
 };
+
+/** The text of a refused reset. `retryAfterSeconds` matters to `reset-rate-limited` only. */
+export function resetRefusalText(
+  code: ResetRefusalCode,
+  retryAfterSeconds: number | null,
+  t: TFunction,
+): string {
+  return code === 'reset-rate-limited'
+    ? waitMessage(retryAfterSeconds, t)
+    : String(t(RESET_REFUSAL_KEYS[code]));
+}
 
 /**
  * The code for a refused `POST /api/v1/auth/reset-password`, from the status and the shape of the
  * body, never from its text. Platform (v2.25.0+, `AuthEndpoints.ResetPassword`) answers 400
  * `ErrorDetailResponse(Error, Details)` — `{ error, details: string[] }` on the wire — for a
  * password the tenant's policy rejects, and 400 `ErrorResponse { error }` for an unknown, used or
- * expired token; anything else (another status, or a network failure: pass `null`) is generic.
+ * expired token. A 429 asks to wait, whatever its body; anything else (another status, or a network
+ * failure: pass `null`) is generic.
  * The `details` strings are English and are never shown: the page renders `auth.reset_policy`.
  */
 export function resetRefusalCode(status: number | null, body: unknown): ResetRefusalCode {
+  if (status === 429) return 'reset-rate-limited';
   if (status !== 400) return 'reset-failed';
   const details =
     typeof body === 'object' && body !== null ? (body as { details?: unknown }).details : undefined;

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '@/core/hooks/use-document-title';
 import { useAuthStore } from './auth-store';
+import { retryAfterSecondsOf } from '@/core/api/api-error';
 import { ownRefreshEnded, sendSignIn } from '@/core/api/refresh-turn';
 import { useTenantStore } from '@/core/tenant/tenant-store';
 import { hostTenantLabel, resolveDefaultTenant } from '../tenant/resolve-tenant';
@@ -21,10 +22,10 @@ import type { UserProfile, Features } from './auth-store';
 import type { ForgotPasswordState } from './forgot-password-page';
 import {
   LOGIN_NOTICE_KEYS,
-  SIGN_IN_ERROR_KEYS,
   apiKeyRefusalCode,
   loginNoticeCode,
   passwordRefusalCode,
+  signInErrorText,
   type SignInErrorCode,
 } from './sign-in-refusal';
 
@@ -66,6 +67,8 @@ export function LoginPage() {
   const [apiKey, setApiKey] = useState('');
   // A code, never display text: it picks the translation and is exposed as `data-error-code`.
   const [errorCode, setErrorCode] = useState<SignInErrorCode | null>(null);
+  // The last refusal's `Retry-After`, which only the `rate-limited` text names.
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
   const [showTenant, setShowTenant] = useState(!resolveDefaultTenant());
@@ -226,6 +229,7 @@ export function LoginPage() {
 
       if (!res.ok) {
         // The status and, on a 403, the body's machine code decide; body text is never shown.
+        setRetryAfterSeconds(retryAfterSecondsOf(res.headers.get('Retry-After')));
         setErrorCode(passwordRefusalCode(res.status, await refusalBodyOf(res)));
         return;
       }
@@ -259,6 +263,7 @@ export function LoginPage() {
       });
 
       if (!res.ok) {
+        setRetryAfterSeconds(retryAfterSecondsOf(res.headers.get('Retry-After')));
         setErrorCode(apiKeyRefusalCode(res.status, await refusalBodyOf(res)));
         return;
       }
@@ -468,7 +473,7 @@ export function LoginPage() {
               data-testid="login-error"
               data-error-code={errorCode}
             >
-              {t(SIGN_IN_ERROR_KEYS[errorCode])}
+              {signInErrorText(errorCode, retryAfterSeconds, t)}
             </p>
           )}
 

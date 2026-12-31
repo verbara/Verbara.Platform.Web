@@ -14,6 +14,8 @@ import { FieldError } from '@/core/ui/field-error';
 import { useFieldA11y } from '@/core/hooks/use-field-a11y';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/core/ui/dialog';
 import { useSetup, type SetupResponse } from '@/core/api/hooks/use-system';
+import { waitMessage } from '@/core/api/wait-message';
+import { isWaitRefusal, RATE_LIMITED } from '@/core/api/wait-refusal';
 
 const passwordPolicy = z
   .string()
@@ -260,8 +262,14 @@ export default function SetupPage() {
           </fieldset>
 
           {setup.isError && (
-            <p className="text-sm text-destructive" data-testid="setup-error">
-              {setup.error?.message ?? t('setupPage.genericError')}
+            <p
+              className="text-sm text-destructive"
+              data-testid="setup-error"
+              data-error-code={isWaitRefusal(setup.error) ? RATE_LIMITED : undefined}
+            >
+              {isWaitRefusal(setup.error)
+                ? waitMessage(setup.error.retryAfterSeconds, t)
+                : (setup.error?.message ?? t('setupPage.genericError'))}
             </p>
           )}
 
