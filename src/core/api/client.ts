@@ -10,6 +10,16 @@ import { ApiError, retryAfterSecondsOf } from './api-error';
 import { startClockTimer } from './clock-timer';
 import { takeRefreshTurn, type RefreshTurn } from './refresh-turn';
 import {
+  SessionWaitingError,
+  isHeldTokenRejected,
+  isOfflineAction,
+  markTokenRejected,
+  sendBefore,
+  startRequestTurn,
+  waitForToken,
+  type RequestTurn,
+} from './request-token';
+import {
   RENEWAL_TIMING,
   countNoVerdict,
   currentRenewal,
@@ -28,7 +38,7 @@ import {
   endImpersonationLocally,
 } from '@/core/auth/end-impersonation-locally';
 
-export { ImpersonationEndedError };
+export { ImpersonationEndedError, SessionWaitingError };
 export type { RenewalOutcome };
 
 interface RequestConfig {
@@ -620,6 +630,12 @@ async function executeRequest<T>(config: RequestConfig): Promise<T> {
   return result.data;
 }
 
+/** A refused refresh with no renewal in progress: signs out and loads the sign-in page. */
+function signOutAfterRefusal(): void {
+  useAuthStore.getState().logout();
+  window.location.href = '/login';
+}
+
 /**
  * Pre-flight: make sure a usable token exists before the request goes out.
  *
@@ -629,8 +645,11 @@ async function executeRequest<T>(config: RequestConfig): Promise<T> {
  * request issued while the session was restoring would have travelled unauthenticated. It is keyed
  * on `hasSession()` instead — "we believe there is a session" — and lives in one place because both
  * fetch variants need it and previously duplicated it.
+ *
+ * A token Platform refused counts as none, whatever its expiry says. The wait is at most 10 s
+ * ({@link waitForToken}); without a token by then the request is not sent and the user stays signed in.
  */
-async function ensureTokenBeforeRequest(): Promise<void> {
+async function ensureTokenBeforeRequest(turn: RequestTurn): Promise<void> {
   const state = useAuthStore.getState();
   // During an impersonation the request goes out with the impersonation token while it is before
   // its `exp`; past it, the impersonation ends locally and the request is not sent (design D3).
@@ -639,42 +658,55 @@ async function ensureTokenBeforeRequest(): Promise<void> {
     endImpersonationAndReject();
   }
   if (!state.hasSession()) return;
-  if (state.accessToken && !state.isTokenExpired()) return;
+  const isRejected = isHeldTokenRejected();
+  if (state.accessToken && !state.isTokenExpired() && !isRejected) return;
 
-  const outcome = await renewAccessToken();
+  const outcome = await waitForToken(turn, () =>
+    renewAccessToken(isRejected ? { force: true, rejectedToken: state.accessToken } : {}),
+  );
   if (outcome === 'renewed') return;
-  if (outcome === 'refused') {
-    useAuthStore.getState().logout();
-    window.location.href = '/login';
-    throw new Error('Session expired');
-  }
-  // The sign-in page is already loading, with its reason: nothing here may navigate.
-  if (outcome === 'replaced') throw new Error('Session expired');
-  // No verdict: the user stays signed in and the request is not sent.
-  throw new Error('Session not renewed');
+  // On `replaced` the sign-in page is already loading, with its reason: nothing here may navigate.
+  if (outcome === 'refused') signOutAfterRefusal();
+  throw new Error('Session expired');
 }
 
 /**
  * Sends a request and, on a server 401, recovers once (design W7): a request sent during an
  * impersonation ends it and is not replayed (design D3); any other forces a real refresh of the
  * token the server rejected and sends the request once more. A 401 on that retry reaches the caller.
- * A refused refresh signs out; one without a verdict does not, and the request is not sent again.
+ * A refused refresh signs out; one without a verdict does not, and the request is sent again only if
+ * the token is renewed before the request's one deadline ({@link waitForToken}).
+ *
+ * An action issued offline ends 10 s after it was issued, whatever became of it, and is not sent
+ * later. The browser's word is used for this limit only, never to decide whether to try.
+ *
  * Shared by both fetch variants so their 401 semantics cannot drift.
  */
-async function sendWithUnauthorizedRecovery<R>(send: () => Promise<R>): Promise<R> {
-  await ensureTokenBeforeRequest();
+async function sendWithUnauthorizedRecovery<R>(
+  config: RequestConfig,
+  execute: (config: RequestConfig) => Promise<R>,
+): Promise<R> {
+  const turn = startRequestTurn(config.signal);
+  const endsAt = isOfflineAction(config.method) ? Date.now() + RENEWAL_TIMING.requestWaitMs : null;
+  turn.deadlineAt = endsAt;
+  const send = () =>
+    endsAt === null
+      ? execute(config)
+      : sendBefore(endsAt, config.signal, (signal) => execute({ ...config, signal }));
+
+  await ensureTokenBeforeRequest(turn);
 
   try {
     return await send();
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       if (err.sentDuringImpersonation) endImpersonationAndReject();
-      const outcome = await renewAccessToken({ force: true, rejectedToken: err.sentToken });
+      markTokenRejected(err.sentToken);
+      const renew = () => renewAccessToken({ force: true, rejectedToken: err.sentToken });
+      // With nobody signed in there is no session to wait for.
+      const outcome = turn.userId === null ? await renew() : await waitForToken(turn, renew, err);
       if (outcome === 'renewed') return send();
-      if (outcome === 'refused') {
-        useAuthStore.getState().logout();
-        window.location.href = '/login';
-      }
+      if (outcome === 'refused') signOutAfterRefusal();
       if (outcome === 'replaced') throw new Error('Session expired', { cause: err });
     }
 
@@ -683,7 +715,7 @@ async function sendWithUnauthorizedRecovery<R>(send: () => Promise<R>): Promise<
 }
 
 export function customFetch<T>(config: RequestConfig): Promise<T> {
-  return sendWithUnauthorizedRecovery(() => executeRequest<T>(config));
+  return sendWithUnauthorizedRecovery(config, executeRequest<T>);
 }
 
 /**
@@ -694,5 +726,5 @@ export function customFetch<T>(config: RequestConfig): Promise<T> {
  * unless they need to read response headers.
  */
 export function customFetchWithHeaders<T>(config: RequestConfig): Promise<FetchResult<T>> {
-  return sendWithUnauthorizedRecovery(() => executeRequestRaw<T>(config));
+  return sendWithUnauthorizedRecovery(config, executeRequestRaw<T>);
 }

@@ -132,6 +132,8 @@ const STILL_SIGNED_IN = { user: USER.id, token: HELD_TOKEN, openedAt: null };
 const SIGNED_OUT = { user: null, token: null, openedAt: '/login' };
 
 beforeEach(() => {
+  // The longest first wait: the next refresh is then too late for a request, which fails at once.
+  vi.spyOn(Math, 'random').mockReturnValue(1 - Number.EPSILON);
   sessionStorage.clear();
   sent = [];
   assignedHref = null;
@@ -154,6 +156,7 @@ beforeEach(() => {
 afterEach(() => {
   if (originalLocation) Object.defineProperty(window, 'location', originalLocation);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe.each(ANSWERS)('a refresh answered %s', (_case, answer, renewal, check) => {

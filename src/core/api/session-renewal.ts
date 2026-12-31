@@ -27,6 +27,8 @@ export const RENEWAL_TIMING = {
   noAnswerAfterMs: 10_000,
   /** A refresh with no answer for this long is given up. */
   givenUpAfterMs: 150_000,
+  /** How long a request waits at most for a usable token, from when it first needs one. */
+  requestWaitMs: 10_000,
   /** How long a sign-in waits at most for the refreshes that are out. */
   signInWaitMs: 10_000,
   /** When the network returns, the next refresh is sent within this... */
