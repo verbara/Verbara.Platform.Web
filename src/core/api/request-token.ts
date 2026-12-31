@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import i18n from 'i18next';
+import { create } from 'zustand';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { SESSION_RENEWAL_KEYS } from '@/core/session/session-renewal-keys';
-import { startClockTimer } from './clock-timer';
+import { startClockTimer, type ClockTimer } from './clock-timer';
 import {
   RENEWAL_TIMING,
   currentRenewal,
@@ -55,16 +57,18 @@ function isSameIssuer(turn: RequestTurn): boolean {
 }
 
 /** The token Platform last answered with a 401, until a renewed one takes its place. */
-let _rejectedToken: string | null = null;
+const useRejectedToken = create<{ readonly token: string | null }>()(() => ({ token: null }));
 
 /** Remembers that Platform refused `token`, whatever its expiry says, so that it is not sent again. */
 export function markTokenRejected(token: string | null): void {
-  if (token !== null && token === useAuthStore.getState().accessToken) _rejectedToken = token;
+  if (token !== null && token === useAuthStore.getState().accessToken) {
+    useRejectedToken.setState({ token });
+  }
 }
 
 export function isHeldTokenRejected(): boolean {
   const { accessToken } = useAuthStore.getState();
-  return accessToken !== null && accessToken === _rejectedToken;
+  return accessToken !== null && accessToken === useRejectedToken.getState().token;
 }
 
 /**
@@ -79,6 +83,37 @@ export function isHeldTokenUsable(): boolean {
     Date.now() < tokenExpiry &&
     !isHeldTokenRejected()
   );
+}
+
+/** Calls `onChange` whenever {@link isHeldTokenUsable} may have changed, its expiry included. */
+function subscribeToHeldToken(onChange: () => void): () => void {
+  let expiry: ClockTimer | null = null;
+  const watchExpiry = () => {
+    expiry?.cancel();
+    const { tokenExpiry } = useAuthStore.getState();
+    const left = tokenExpiry === null ? 0 : tokenExpiry - Date.now();
+    expiry = left > 0 ? startClockTimer(left, changed) : null;
+  };
+  const changed = () => {
+    watchExpiry();
+    onChange();
+  };
+  // After a sleep the timer may be late.
+  const onVisible = () => expiry?.check();
+
+  watchExpiry();
+  const stops = [useAuthStore.subscribe(changed), useRejectedToken.subscribe(onChange)];
+  document.addEventListener('visibilitychange', onVisible);
+  return () => {
+    expiry?.cancel();
+    stops.forEach((stop) => stop());
+    document.removeEventListener('visibilitychange', onVisible);
+  };
+}
+
+/** {@link isHeldTokenUsable} for components: it renders again when the answer changes. */
+export function useIsHeldTokenUsable(): boolean {
+  return useSyncExternalStore(subscribeToHeldToken, isHeldTokenUsable);
 }
 
 /** What ended one step of the wait: an outcome, a new time for the next refresh, or the deadline. */
@@ -124,8 +159,8 @@ export async function waitForToken(
       if (step === 'replaced') return step;
       if (step === 'refused') {
         if (!renewal) return step;
-        // The session ended while this waited for the renewal: the guard keeps the page to return to.
-        if (isSameIssuer(turn)) useAuthStore.getState().logout();
+        // The session ended while this waited for the renewal, which signs out by itself; the guard
+        // redirects and keeps the page to return to.
         throw new Error('Session expired', failure);
       }
       if (!isSameIssuer(turn)) throw notSentFor(turn, failure);
@@ -138,7 +173,7 @@ export async function waitForToken(
         throw new SessionWaitingError(failure);
       }
       if (step === 'renewed' || isHeldTokenUsable()) {
-        _rejectedToken = null;
+        useRejectedToken.setState({ token: null });
         return 'renewed';
       }
 

@@ -12,6 +12,7 @@ import { takeRefreshTurn, type RefreshTurn } from './refresh-turn';
 import {
   SessionWaitingError,
   isHeldTokenRejected,
+  isHeldTokenUsable,
   isOfflineAction,
   markTokenRejected,
   sendBefore,
@@ -303,7 +304,13 @@ function runRefresh(job: RefreshJob): Promise<RenewalOutcome> {
   const land = (sender: HeldSession, answer: RefreshAnswer): RenewalOutcome => {
     if (!isInEffect(sender)) return 'undecided';
     if (answer.outcome === 'refused') {
+      // An open page whose token no longer works may have nothing that asks for a refresh, so the
+      // renewal signs out itself and the guard redirects, keeping the page to return to (design D5).
+      // A page load has no token: its restore answers the guard.
+      const endsThePage =
+        currentRenewal() !== null && sender.token !== null && !isHeldTokenUsable();
       endRenewal('refused');
+      if (endsThePage) useAuthStore.getState().logout();
       return 'refused';
     }
     if (answer.outcome === 'renewed') {

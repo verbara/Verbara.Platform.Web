@@ -8,6 +8,7 @@ import { ImpersonationBanner } from '@/core/auth/impersonation-banner';
 import { RecoveryCodesBanner } from '@/core/auth/recovery-codes-banner';
 import { SkipLink } from '@/core/ui/skip-link';
 import { SessionManager } from '@/core/session/session-manager';
+import { SessionRenewalNotice } from '@/core/session/session-renewal-notice';
 import { useRealtimeStore } from '@/core/stores/realtime-store';
 
 export function AppShell() {
@@ -26,6 +27,7 @@ export function AppShell() {
       <BrandingSync />
       <ImpersonationBanner />
       <RecoveryCodesBanner />
+      <SessionRenewalNotice />
       <div className="flex flex-1 overflow-hidden">
         <Rail />
         <main
