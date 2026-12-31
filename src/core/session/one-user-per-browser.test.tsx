@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import i18next from 'i18next';
@@ -208,7 +208,7 @@ async function openTab(person: Person | null, validForMs = 10 * MINUTE) {
   }
   openTabs.push(() => useAuthStore.getState().logout());
 
-  const show = (element: ReactElement, at: string) =>
+  const show = (element: ReactElement, at: string, isStrict = false) =>
     render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={new QueryClient()}>
@@ -220,6 +220,7 @@ async function openTab(person: Person | null, validForMs = 10 * MINUTE) {
           </MemoryRouter>
         </QueryClientProvider>
       </I18nextProvider>,
+      isStrict ? { wrapper: StrictMode } : {},
     );
 
   return {
@@ -238,6 +239,8 @@ async function openTab(person: Person | null, validForMs = 10 * MINUTE) {
         rejectedToken: useAuthStore.getState().accessToken,
       }),
     openLogin: (at = '/login') => show(<div>another page</div>, at),
+    /** As `main.tsx` renders it: in development every component mounts twice. */
+    openLoginInStrictMode: () => show(<div>another page</div>, '/login', true),
     /** What a reload leaves: the stored user, and no token. */
     reload: () => {
       useAuthStore.setState({ accessToken: null, tokenExpiry: null });
@@ -422,6 +425,79 @@ describe.each(LOCKS)('a sign-in after a refresh of this tab, %s Web Locks', (_ca
 
     expect(log).toEqual(['0 refresh of ana', '3 mfa step', '3 signed in as bea']);
     await expectNextRefreshIsFor(tab, BEA);
+  });
+
+  it.each([
+    ['answered', 7_000],
+    ['never answered', NEVER],
+  ])(
+    'MfaStep_ShouldNeverBeSent_WhenItIsCancelledWhileTheRefreshIsOutAnd %s',
+    async (_end, delayMs) => {
+      const tab = await openTab(ANA);
+      refreshPlans = [{ delayMs }];
+      void tab.refresh();
+      await advance(1_000);
+      tab.signOut();
+      tab.store.getState().setMfaPending('mfa-1', BEA.email, TENANT);
+      tab.openLogin();
+
+      pressMfaCode();
+      await advance(500);
+      fireEvent.click(screen.getByTestId('login-mfa-cancel'));
+      await advance(MINUTE);
+
+      expect(log).toEqual(['0 refresh of ana']);
+      expect(tab.held()).toEqual({ user: null, token: null });
+    },
+  );
+
+  it('SignIn_ShouldNeverBeSent_WhenTheUserLeavesForForgotPasswordWhileARefreshIsOut', async () => {
+    const tab = await openTab(ANA);
+    refreshPlans = [{ delayMs: 7_000 }];
+    void tab.refresh();
+    await advance(1_000);
+    tab.signOut();
+    tab.openLogin();
+
+    press(BEA);
+    await advance(500);
+    fireEvent.click(screen.getByTestId('login-forgot-password'));
+    await advance(MINUTE);
+
+    expect(log).toEqual(['0 refresh of ana']);
+    expect(tab.held()).toEqual({ user: null, token: null });
+  });
+
+  it('SignIn_ShouldBeSent_WhenAnMfaStepWasCancelledJustBefore', async () => {
+    const tab = await openTab(ANA);
+    refreshPlans = [{ delayMs: 7_000 }];
+    void tab.refresh();
+    await advance(1_000);
+    tab.signOut();
+    tab.store.getState().setMfaPending('mfa-1', BEA.email, TENANT);
+    tab.openLogin();
+    pressMfaCode();
+    await advance(500);
+    fireEvent.click(screen.getByTestId('login-mfa-cancel'));
+
+    press(BEA);
+    await advance(MINUTE);
+
+    expect(log).toEqual(['0 refresh of ana', '7 sign-in', '7 signed in as bea']);
+    await expectNextRefreshIsFor(tab, BEA);
+  });
+
+  it('SignInAndMfaStep_ShouldBeSent_WhenReactMountsTwice', async () => {
+    const tab = await openTab(null);
+    signInPlan = { status: 401 };
+    tab.openLoginInStrictMode();
+    press(BEA);
+    await advance(0);
+    act(() => tab.store.getState().setMfaPending('mfa-1', BEA.email, TENANT));
+    pressMfaCode();
+    await advance(0);
+
+    expect(log).toEqual(['0 sign-in', '0 mfa step']);
   });
 
   it('SignIn_ShouldBeSentAfterTheSessionCheck_WhenOneIsOut', async () => {

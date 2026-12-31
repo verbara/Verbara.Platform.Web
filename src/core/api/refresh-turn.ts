@@ -83,16 +83,23 @@ async function fetchWithinLimit(input: string, init: RequestInit): Promise<Respo
  * holds the Web Lock until it is answered, so the next refresh carries its cookie. After 10 s it
  * aborts this tab's refresh and goes without waiting any longer; another tab's is left alone.
  *
- * It settles as `fetch` does.
+ * It settles as `fetch` does. `withdrawn` is aborted when the user gives the sign-in up; it is read
+ * only when the request is about to go, so one that was sent is never cut.
  */
-export function sendSignIn(input: string, init: Omit<RequestInit, 'signal'>): Promise<Response> {
+export function sendSignIn(
+  input: string,
+  init: Omit<RequestInit, 'signal'>,
+  withdrawn?: AbortSignal,
+): Promise<Response> {
   const answer = new Promise<Response>((resolve) => {
     let sent: Promise<void> | null = null;
-    /** Sends it once, whoever comes first, and resolves when it is answered. */
+    /** Sends it once, unless it was withdrawn, and resolves when it is answered. */
     const send = (): Promise<void> => {
       if (!sent) {
         deadline.cancel();
-        const request = fetchWithinLimit(input, init);
+        const request = withdrawn?.aborted
+          ? Promise.reject<Response>(withdrawn.reason as Error)
+          : fetchWithinLimit(input, init);
         sent = request.then(ignore, ignore);
         resolve(request);
       }

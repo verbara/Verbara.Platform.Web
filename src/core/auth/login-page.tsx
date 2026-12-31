@@ -5,6 +5,7 @@ import { useDocumentTitle } from '@/core/hooks/use-document-title';
 import { useAuthStore } from './auth-store';
 import { retryAfterSecondsOf } from '@/core/api/api-error';
 import { ownRefreshEnded, sendSignIn } from '@/core/api/refresh-turn';
+import { useSignInWithdrawal } from './use-sign-in-withdrawal';
 import { useTenantStore } from '@/core/tenant/tenant-store';
 import { hostTenantLabel, resolveDefaultTenant } from '../tenant/resolve-tenant';
 import { useBrandingStore } from '@/core/branding';
@@ -70,6 +71,7 @@ export function LoginPage() {
   // The last refusal's `Retry-After`, which only the `rate-limited` text names.
   const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const withdrawnRef = useSignInWithdrawal();
   const [showApiKey, setShowApiKey] = useState(false);
   const [showTenant, setShowTenant] = useState(!resolveDefaultTenant());
   // The tenant field's latest value, and the last value the brand was looked up (or queued) for:
@@ -217,15 +219,19 @@ export function LoginPage() {
 
     try {
       const effectiveTenant = tenant.trim() || null;
-      const res = await sendSignIn('/api/v1/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(effectiveTenant && { 'X-Tenant-Id': effectiveTenant }),
+      const res = await sendSignIn(
+        '/api/v1/auth/login',
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(effectiveTenant && { 'X-Tenant-Id': effectiveTenant }),
+          },
+          body: JSON.stringify({ tenantId: effectiveTenant, email, password }),
         },
-        body: JSON.stringify({ tenantId: effectiveTenant, email, password }),
-      });
+        withdrawnRef.current,
+      );
 
       if (!res.ok) {
         // The status and, on a 403, the body's machine code decide; body text is never shown.
