@@ -44,7 +44,7 @@ const COMMON = Object.fromEntries(
 const waitingText = (lng: string) => COMMON[lng]?.session.renewal.requestWaiting;
 
 /** What `fetch` does with a request: resolve with a response, or reject. */
-type Answer = (signal: AbortSignal | null | undefined) => Promise<Response>;
+type Answer = (signal?: AbortSignal | null) => Promise<Response>;
 
 const status =
   (code: number, retryAfter?: string): Answer =>
@@ -120,7 +120,7 @@ function installPlatform({ refresh = [], rejected = [], answer = ok }: Platform)
       const auth = (init?.headers as Record<string, string>).Authorization ?? 'none';
       const token = auth.replace('Bearer ', '');
       sent.push({ at: now(), path: pathname, token, signal: init?.signal });
-      return rejected.includes(token) ? status(401)(init?.signal) : answer(init?.signal);
+      return rejected.includes(token) ? status(401)() : answer(init?.signal);
     }),
   );
 }
