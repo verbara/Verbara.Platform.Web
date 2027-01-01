@@ -14541,12 +14541,23 @@ export interface paths {
         };
       };
       responses: {
-        /** @description OK */
-        200: {
+        /** @description Created */
+        201: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            'application/json': components['schemas']['InvoiceDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ErrorResponse'];
+          };
         };
       };
     };
@@ -14639,6 +14650,15 @@ export interface paths {
             [name: string]: unknown;
           };
           content?: never;
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ErrorResponse'];
+          };
         };
       };
     };
@@ -16844,6 +16864,15 @@ export interface paths {
             'application/json': components['schemas']['CurrencyMismatchRefusal'];
           };
         };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ErrorResponse'];
+          };
+        };
       };
     };
     delete?: never;
@@ -18433,6 +18462,7 @@ export interface components {
       oidcClientId: null | string;
       oidcAutoCreateUsers: boolean;
       oidcDefaultRole: string;
+      oidcTrustEmailWithoutVerifiedClaim: boolean;
       /** Format: int32 */
       impersonationMaxConcurrentSessions: number;
       /** Format: int32 */
@@ -21679,6 +21709,7 @@ export interface components {
       oidcClientSecretFingerprint: null | string;
       oidcAutoCreateUsers: boolean;
       oidcDefaultRole: string;
+      oidcTrustEmailWithoutVerifiedClaim: boolean;
       /** Format: int32 */
       impersonationMaxConcurrentSessions: number;
       /** Format: int32 */
@@ -22116,6 +22147,7 @@ export interface components {
       oidcClientSecret?: null | string;
       oidcAutoCreateUsers?: null | boolean;
       oidcDefaultRole?: null | string;
+      oidcTrustEmailWithoutVerifiedClaim?: null | boolean;
       /** Format: int32 */
       impersonationMaxConcurrentSessions?: null | number;
       /** Format: int32 */
@@ -22501,6 +22533,7 @@ export interface components {
       oidcClientSecret?: null | string;
       oidcAutoCreateUsers?: null | boolean;
       oidcDefaultRole?: null | string;
+      oidcTrustEmailWithoutVerifiedClaim?: null | boolean;
     };
     UpdateTenantRoleRequest: {
       name?: null | string;
