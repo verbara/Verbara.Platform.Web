@@ -25,13 +25,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The pages outside the console shell mark their main content, and crawlers get a real `robots.txt`.** Sign-in,
   forgot and reset password, first-run setup and the unauthorized page had no `main` landmark, which screen readers
   use to jump to the content. `/robots.txt` answered with the console's own page; it now asks crawlers to stay out,
-  except for the WebChat widget's files, which other sites embed. `index.html` carries a description.
+  except for the WebChat widget's files, which other sites embed. `index.html` carries a description. (#695)
 
 - **The Survey Results average-score card shows the score Platform serves
   (#677) (survey-average-card-reads-the-served-field).** The card read `avgScore`, a member the summary body of
   `GET /analytics/surveys/{id}/summary` never carries, so it always showed `—`. It now reads `averageScore`, typed by
   the generated `SurveyScoreSummary`, and shows `—` only when the survey has no responses (Platform reports `0` then).
   The regression test runs on bodies captured from Platform v2.41.0 by digest.
+
+### Security
+
+- **`es-toolkit` goes from 1.45.1 to 1.54.0** (a transitive dependency of the charts), which clears the high advisory
+  GHSA-mc5p-3gj7-h877. Lockfile only. (#678)
 
 ## [3.34.0-web] - 2026-12-11
 
