@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { SessionProbeResult } from './client';
+import type { RenewalOutcome, SessionProbeResult } from './client';
 
 /**
  * `probeSession()` (design D5): a forced `POST /api/v1/auth/refresh` that tells the console whether
@@ -21,6 +21,8 @@ const FRESH_TOKEN = 'fresh-token';
 const refreshBody = {
   accessToken: FRESH_TOKEN,
   expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  user: A_USER,
+  tenantId: 'tenant-1',
   permissions: ['users:user:view'],
   sessionIdleTimeoutMinutes: 20,
 };
@@ -54,7 +56,7 @@ function removeLocks(): void {
 
 interface Loaded {
   probeSession: () => Promise<SessionProbeResult>;
-  refreshAccessToken: () => Promise<boolean>;
+  renewAccessToken: () => Promise<RenewalOutcome>;
   useAuthStore: AuthStoreModule['useAuthStore'];
   postSpy: ReturnType<typeof vi.spyOn>;
 }
@@ -66,8 +68,8 @@ async function load(): Promise<Loaded> {
     .spyOn(channelModule.SessionChannel.prototype, 'post')
     .mockImplementation(() => {});
   const { useAuthStore } = await import('@/core/auth/auth-store');
-  const { probeSession, refreshAccessToken } = await import('./client');
-  return { probeSession, refreshAccessToken, useAuthStore, postSpy };
+  const { probeSession, renewAccessToken } = await import('./client');
+  return { probeSession, renewAccessToken, useAuthStore, postSpy };
 }
 
 /** Signs a user in with a token that is still valid for 10 minutes. */
@@ -117,12 +119,12 @@ describe('probeSession', () => {
     installFakeLocks();
     const fetchMock = vi.fn(async () => response(200, refreshBody));
     vi.stubGlobal('fetch', fetchMock);
-    const { probeSession, refreshAccessToken, useAuthStore } = await load();
+    const { probeSession, renewAccessToken, useAuthStore } = await load();
     signIn(useAuthStore);
     expect(useAuthStore.getState().isTokenExpired()).toBe(false);
 
     // The ordinary refresh short-circuits on a valid token; the probe must not.
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
     expect(fetchMock).not.toHaveBeenCalled();
 
     await expect(probeSession()).resolves.toBe('active');
@@ -291,24 +293,24 @@ describe('probeSession', () => {
       return Promise.resolve(response(200, refreshBody));
     });
     vi.stubGlobal('fetch', fetchMock);
-    const { probeSession, refreshAccessToken, useAuthStore } = await load();
+    const { probeSession, renewAccessToken, useAuthStore } = await load();
     signIn(useAuthStore);
     // An expired token makes the ordinary refresh go to the network.
     useAuthStore.setState({ tokenExpiry: Date.now() - 1000 });
 
-    const refreshing = refreshAccessToken();
+    const refreshing = renewAccessToken();
     const probing = probeSession();
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     releaseRefresh(response(200, refreshBody));
-    await expect(refreshing).resolves.toBe(true);
+    await expect(refreshing).resolves.toBe('renewed');
     await expect(probing).resolves.toBe('active');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('refreshAccessToken_ShouldWaitForAnInFlightProbe_WhenWebLocksAreMissing', async () => {
+  it('renewAccessToken_ShouldWaitForAnInFlightProbe_WhenWebLocksAreMissing', async () => {
     removeLocks();
     let releaseProbe: (value: Response) => void = () => undefined;
     /** The token the store held when each POST went out. */
@@ -324,7 +326,7 @@ describe('probeSession', () => {
       return Promise.resolve(response(200, { ...refreshBody, accessToken: 'second-token' }));
     });
     vi.stubGlobal('fetch', fetchMock);
-    const { probeSession, refreshAccessToken, useAuthStore } = await load();
+    const { probeSession, renewAccessToken, useAuthStore } = await load();
     useAuthStoreRef = useAuthStore;
     signIn(useAuthStore);
     // The usual caller of a refresh holds an expired token (the hub's token factory, the SSE
@@ -332,7 +334,7 @@ describe('probeSession', () => {
     useAuthStore.setState({ tokenExpiry: Date.now() - 1000 });
 
     const probing = probeSession();
-    const refreshing = refreshAccessToken();
+    const refreshing = renewAccessToken();
     // eslint-disable-next-line no-restricted-syntax -- a real sleep from before the rule (verbara-meta/ADR-0030 addendum 2026-12-12)
     for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -341,7 +343,7 @@ describe('probeSession', () => {
 
     releaseProbe(response(200, refreshBody));
     await expect(probing).resolves.toBe('active');
-    await expect(refreshing).resolves.toBe(true);
+    await expect(refreshing).resolves.toBe('renewed');
 
     // Without Web Locks the refresh has no "token is valid now" check, so it does POST, but only
     // once the probe has applied its token (and the rotated cookie with it).

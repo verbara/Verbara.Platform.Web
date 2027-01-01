@@ -42,6 +42,17 @@ describe('senderLabel', () => {
     );
   });
 
+  it('senderLabel_ShouldBeYou_WhenTheRowIsTheComposersFailedSend', () => {
+    const failed = { sender: 'agent', status: 'failed' } as const;
+    expect(senderLabel({ ...failed, senderName: 'You' }, { ownAgentId: OWN_AGENT }, t)).toBe(
+      't:composer.you',
+    );
+    // A stored message that could not be delivered names nobody.
+    expect(senderLabel({ ...failed, senderName: '' }, { ownAgentId: OWN_AGENT }, t)).toBe(
+      't:history.direction.outbound',
+    );
+  });
+
   it('senderLabel_ShouldBeNone_WhenTheMessageIsASystemRow', () => {
     expect(senderLabel({ sender: 'system' }, {}, t)).toBeNull();
   });

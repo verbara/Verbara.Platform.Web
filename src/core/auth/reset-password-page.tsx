@@ -9,7 +9,8 @@ import { FieldError } from '@/core/ui/field-error';
 import { useFieldA11y } from '@/core/hooks/use-field-a11y';
 import { CircleCheckBig, CircleX } from 'lucide-react';
 import { type PasswordPolicy } from '@/core/api/hooks/use-auth-admin';
-import { RESET_REFUSAL_KEYS, resetRefusalCode, type ResetRefusalCode } from './sign-in-refusal';
+import { retryAfterSecondsOf } from '@/core/api/api-error';
+import { resetRefusalCode, resetRefusalText, type ResetRefusalCode } from './sign-in-refusal';
 
 // The generic hint shown while resetting. The tenant's own policy cannot be read here: the person
 // following a reset link has no session, and `GET /api/v1/auth/password-policy` requires one (it
@@ -98,6 +99,8 @@ export function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   // A code, never display text: it picks the translation and is exposed as `data-error-code`.
   const [errorCode, setErrorCode] = useState<ResetRefusalCode | null>(null);
+  // The last refusal's `Retry-After`, which only the `reset-rate-limited` text names.
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const passwordsMatch = newPassword === confirmPassword;
@@ -128,6 +131,7 @@ export function ResetPasswordPage() {
       if (!res.ok) {
         // The status and the body's shape decide; Platform's English `error` text is never shown.
         const body: unknown = await res.json().catch(() => null);
+        setRetryAfterSeconds(retryAfterSecondsOf(res.headers.get('Retry-After')));
         setErrorCode(resetRefusalCode(res.status, body));
         return;
       }
@@ -208,7 +212,7 @@ export function ResetPasswordPage() {
               data-testid="reset-error"
               data-error-code={errorCode}
             >
-              {t(RESET_REFUSAL_KEYS[errorCode])}
+              {resetRefusalText(errorCode, retryAfterSeconds, t)}
             </p>
           )}
 

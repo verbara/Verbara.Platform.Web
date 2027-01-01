@@ -9,6 +9,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The console waits and reconnects by itself (console-waits-when-sign-in-is-limited).** When Platform asks to wait
+  (`429`), is restarting, or cannot be reached, an open console keeps the session and the page, says that it is
+  waiting, and renews the session when Platform answers. An action that could not be sent fails on screen and is not
+  sent later; a reply that could not be sent stays in the conversation, marked as failed. The sign-in,
+  password-recovery, account-security and first-run setup forms ask the user to wait and try again, with the time
+  Platform gives, in the three languages. A browser holds one signed-in user at a time: when someone else signs in
+  from the same browser, the tabs of the first user return to the sign-in page and say so. Works with every Platform
+  version the console supports. (#698)
+
 ### Fixed
 
 - **The pages outside the console shell mark their main content, and crawlers get a real `robots.txt`.** Sign-in,

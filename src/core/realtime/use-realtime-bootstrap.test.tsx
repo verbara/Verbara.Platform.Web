@@ -21,7 +21,7 @@ vi.mock('@microsoft/signalr', async (importOriginal) => {
 // `ended` and the session is left alone.
 vi.mock('@/core/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/api/client')>()),
-  refreshAccessToken: vi.fn(async () => false),
+  renewAccessToken: vi.fn(async () => 'refused' as const),
   probeSession: vi.fn(async () => 'unknown' as const),
 }));
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RenewalOutcome } from './client';
 
 /**
  * Mutable fake of the auth store's relevant slice. Each test seeds the fields
@@ -81,12 +82,15 @@ function removeLocks(): void {
 function jsonResponse(body: unknown, ok = true): Response {
   return {
     ok,
+    status: ok ? 200 : 401,
     json: async () => body,
   } as unknown as Response;
 }
 
 const refreshBody = {
   accessToken: 'new-token',
+  user: { id: 'u1', email: 'test@example.com' },
+  tenantId: 'tenant-1',
   expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
   permissions: ['users:user:view'],
   sessionIdleTimeoutMinutes: 15,
@@ -100,18 +104,18 @@ const refreshBody = {
  * top-level static import would miss it.
  */
 async function loadClientWithChannelSpy(): Promise<{
-  refreshAccessToken: (minValidityMs?: number) => Promise<boolean>;
+  renewAccessToken: (minValidityMs?: number) => Promise<RenewalOutcome>;
   postSpy: ReturnType<typeof vi.spyOn>;
 }> {
   const channelModule = await import('@/core/session/session-channel');
   const postSpy = vi
     .spyOn(channelModule.SessionChannel.prototype, 'post')
     .mockImplementation(() => {});
-  const { refreshAccessToken } = await import('./client');
-  return { refreshAccessToken, postSpy };
+  const { renewAccessToken } = await import('./client');
+  return { renewAccessToken, postSpy };
 }
 
-describe('refreshAccessToken — cross-tab serialization', () => {
+describe('renewAccessToken — cross-tab serialization', () => {
   beforeEach(() => {
     vi.resetModules();
     fakeAuthState = makeFreshAuthState();
@@ -127,11 +131,11 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const [a, b] = await Promise.all([refreshAccessToken(), refreshAccessToken()]);
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const [a, b] = await Promise.all([renewAccessToken(), renewAccessToken()]);
 
-    expect(a).toBe(true);
-    expect(b).toBe(true);
+    expect(a).toBe('renewed');
+    expect(b).toBe('renewed');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     vi.unstubAllGlobals();
@@ -142,17 +146,17 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(locks.request).toHaveBeenCalledTimes(1);
     expect(locks.request).toHaveBeenCalledWith('verbara-refresh', expect.any(Function));
 
     vi.unstubAllGlobals();
   });
 
-  it('should_SkipFetchAndReturnTrue_WhenAlreadyFreshAtLockAcquisition', async () => {
+  it('should_SkipFetchAndAnswerRenewed_WhenAlreadyFreshAtLockAcquisition', async () => {
     installFakeLocks();
     // Token is no longer expired by the time the lock is acquired — another tab
     // refreshed while we waited. The lock body must short-circuit.
@@ -160,10 +164,10 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken, postSpy } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken, postSpy } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(postSpy).not.toHaveBeenCalled();
 
@@ -175,24 +179,24 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     vi.unstubAllGlobals();
   });
 
-  it('should_ReturnFalse_WhenNavigatorLocksUndefinedAndRefreshNotOk', async () => {
+  it('should_AnswerRefused_WhenNavigatorLocksUndefinedAndRefreshRefused', async () => {
     removeLocks();
     const fetchMock = vi.fn(async () => jsonResponse({}, false));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(false);
+    expect(result).toBe('refused');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     vi.unstubAllGlobals();
@@ -203,8 +207,8 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken, postSpy } = await loadClientWithChannelSpy();
-    await refreshAccessToken();
+    const { renewAccessToken, postSpy } = await loadClientWithChannelSpy();
+    await renewAccessToken();
 
     expect(postSpy).toHaveBeenCalledTimes(1);
     expect(postSpy).toHaveBeenCalledWith('refreshed');
@@ -212,15 +216,15 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should_NotPostRefreshed_WhenRefreshFails', async () => {
+  it('should_NotPostRefreshed_WhenRefreshRefused', async () => {
     installFakeLocks();
     const fetchMock = vi.fn(async () => jsonResponse({}, false));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken, postSpy } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken, postSpy } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(false);
+    expect(result).toBe('refused');
     expect(postSpy).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
@@ -231,8 +235,8 @@ describe('refreshAccessToken — cross-tab serialization', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    await refreshAccessToken();
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    await renewAccessToken();
 
     expect(fakeAuthState.setAuth).toHaveBeenCalledTimes(1);
     const args = fakeAuthState.setAuth.mock.calls[0];
@@ -248,7 +252,7 @@ describe('refreshAccessToken — cross-tab serialization', () => {
  * The minimum validity the session manager's proactive refresh asks for (design D9, H6): inside the
  * lock the network is skipped only when the held token outlives that minimum.
  */
-describe('refreshAccessToken — minimum validity', () => {
+describe('renewAccessToken — minimum validity', () => {
   const LEAD = 60_000;
 
   beforeEach(() => {
@@ -271,10 +275,10 @@ describe('refreshAccessToken — minimum validity', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken(LEAD);
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken(LEAD);
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -288,10 +292,10 @@ describe('refreshAccessToken — minimum validity', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken, postSpy } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken(LEAD);
+    const { renewAccessToken, postSpy } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken(LEAD);
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(postSpy).not.toHaveBeenCalled();
   });
@@ -302,8 +306,8 @@ describe('refreshAccessToken — minimum validity', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    await refreshAccessToken(LEAD);
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    await renewAccessToken(LEAD);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -318,10 +322,10 @@ describe('refreshAccessToken — minimum validity', () => {
     const fetchMock = vi.fn(async () => jsonResponse(refreshBody));
     vi.stubGlobal('fetch', fetchMock);
 
-    const { refreshAccessToken } = await loadClientWithChannelSpy();
-    const result = await refreshAccessToken();
+    const { renewAccessToken } = await loadClientWithChannelSpy();
+    const result = await renewAccessToken();
 
-    expect(result).toBe(true);
+    expect(result).toBe('renewed');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

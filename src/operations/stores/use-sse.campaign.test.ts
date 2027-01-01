@@ -19,7 +19,7 @@ import { createWrapper } from '@/test/hook-test-utils';
 
 vi.mock('@/core/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/api/client')>()),
-  refreshAccessToken: vi.fn(async () => false),
+  renewAccessToken: vi.fn(async () => 'refused' as const),
 }));
 
 const navigateMock = vi.fn();

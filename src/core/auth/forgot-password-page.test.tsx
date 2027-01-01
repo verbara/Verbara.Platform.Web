@@ -16,6 +16,7 @@ import ptCommon from '../../../public/locales/pt-BR/common.json';
 import { ForgotPasswordPage } from './forgot-password-page';
 import { LoginPage } from './login-page';
 import { useAuthStore } from './auth-store';
+import { THROTTLED_BODY_TEXTS, throttledAnswers, toResponse } from '@/test/throttled-answers';
 
 type Locale = 'en-US' | 'es-419' | 'pt-BR';
 
@@ -235,5 +236,86 @@ describe('ForgotPasswordPage tenant', () => {
     fireEvent.click(screen.getByTestId('login-forgot-password'));
 
     expect((await screen.findByTestId('forgot-tenant')) as HTMLInputElement).toHaveValue('acme');
+  });
+});
+
+describe('ForgotPasswordPage when Platform asks to wait (429)', () => {
+  function shown() {
+    const el = screen.queryByTestId('forgot-error');
+    return {
+      error:
+        el === null ? null : { code: el.getAttribute('data-error-code'), text: el.textContent },
+      sent: screen.queryByTestId('forgot-sent') !== null,
+    };
+  }
+
+  it.each(throttledAnswers('900'))(
+    'submit_ShouldNameTheWaitAndKeepTheForm_WhenThe429Carries %s',
+    async (_body, answer) => {
+      fetchMock.mockResolvedValueOnce(toResponse(answer));
+      await renderPage({ defaultTenant: 'acme' });
+
+      await submit();
+
+      expect(shown()).toEqual({
+        error: { code: 'rate-limited', text: 'Wait 15 minutes and try again.' },
+        sent: false,
+      });
+      expect({ tenant: tenantField().value, email: emailField().value }).toEqual({
+        tenant: 'acme',
+        email: 'ana@acme.test',
+      });
+      for (const text of THROTTLED_BODY_TEXTS) {
+        expect(document.body.innerHTML).not.toContain(text);
+      }
+    },
+  );
+
+  it.each([
+    ['en-US', 'Wait a moment and try again.'],
+    ['es-419', 'Espera un momento e inténtalo de nuevo.'],
+    ['pt-BR', 'Aguarde um momento e tente novamente.'],
+  ] as const)(
+    'submit_ShouldShowTheLocaleTextWithoutANumber_WhenRetryAfterIsAbsent %s',
+    async (lng, text) => {
+      fetchMock.mockResolvedValueOnce(toResponse(throttledAnswers(null)[0]![1]));
+      await renderPage({ lng, defaultTenant: 'acme' });
+
+      await submit();
+
+      expect(shown().error).toEqual({ code: 'rate-limited', text });
+    },
+  );
+
+  it('submit_ShouldLookTheSame_ForAKnownAndAnUnknownEmail', async () => {
+    const pages: string[] = [];
+    for (const email of ['ana@acme.test', 'nobody@acme.test']) {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(toResponse(throttledAnswers('900')[0]![1]));
+      await renderPage({ defaultTenant: 'acme' });
+      await submit(email);
+      expect(shown().error?.code).toBe('rate-limited');
+      pages.push(document.body.innerHTML.replaceAll(email, 'EMAIL'));
+      cleanup();
+    }
+
+    expect(pages[1]).toBe(pages[0]);
+  });
+
+  it('submit_ShouldSendTheSameFieldsAndConfirm_WhenTheUserSubmitsAgain', async () => {
+    fetchMock.mockResolvedValueOnce(toResponse(throttledAnswers('900')[0]![1]));
+    await renderPage({ defaultTenant: 'acme' });
+    await submit();
+    expect(shown().sent).toBe(false);
+
+    fireEvent.click(screen.getByTestId('forgot-submit'));
+    await waitFor(() => expect(forgotCalls()).toHaveLength(2));
+    await settle();
+
+    expect(JSON.parse(String(forgotCalls()[1]![1]?.body))).toEqual({
+      tenantId: 'acme',
+      email: 'ana@acme.test',
+    });
+    expect(shown()).toEqual({ error: null, sent: true });
   });
 });

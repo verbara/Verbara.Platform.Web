@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { isForCurrentAgent, resolveAgentId, useSSE } from './use-sse';
 import { useAuthStore } from '@/core/auth/auth-store';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken, type RenewalOutcome } from '@/core/api/client';
 import { createWrapper } from '@/test/hook-test-utils';
 import { createLocaleI18n } from '@/test/locale-i18n';
 import { toast } from 'sonner';
@@ -19,7 +19,7 @@ import {
 
 vi.mock('@/core/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/core/api/client')>()),
-  refreshAccessToken: vi.fn(async () => false),
+  renewAccessToken: vi.fn(async () => 'refused' as const),
 }));
 
 // Stable `navigate` and `t`: both are dependencies of the hook's `connect`, so an identity that
@@ -92,7 +92,7 @@ describe('isForCurrentAgent', () => {
  * opened past it with a 401 that EventSource cannot read, so the hook keys on the console's own
  * token expiry: an expired token is refreshed before anything reopens, and the token change re-runs
  * `connect` with the new token. Real hook and real auth store, a fake `EventSource` global, fake
- * timers (Date included), `refreshAccessToken` mocked.
+ * timers (Date included), `renewAccessToken` mocked.
  */
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -128,7 +128,7 @@ class FakeEventSource {
 
 const A_USER = { id: 'user-1', email: 'a@b.com', displayName: 'Test', role: 'supervisor' } as const;
 const FIFTEEN_MINUTES = 15 * 60_000;
-const refreshMock = vi.mocked(refreshAccessToken);
+const refreshMock = vi.mocked(renewAccessToken);
 
 function signIn(token: string) {
   useAuthStore.getState().setAuth(token, Date.now() + FIFTEEN_MINUTES, A_USER, 'tenant-1', [], {});
@@ -171,7 +171,7 @@ describe('useSSE reconnect', () => {
     FakeEventSource.instances = [];
     vi.stubGlobal('EventSource', FakeEventSource);
     refreshMock.mockReset();
-    refreshMock.mockResolvedValue(false);
+    refreshMock.mockResolvedValue('refused');
     vi.mocked(toast.error).mockClear();
   });
 
@@ -185,7 +185,7 @@ describe('useSSE reconnect', () => {
 
   it('UseSSE_ShouldRefreshAndReopenOnlyWithTheNewToken_WhenTheStreamErrorsWhileTheTokenIsExpired', async () => {
     mountWithToken('T1');
-    const refresh = deferred<boolean>();
+    const refresh = deferred<RenewalOutcome>();
     refreshMock.mockImplementation(() => refresh.promise);
     letTheTokenExpire();
 
@@ -204,7 +204,7 @@ describe('useSSE reconnect', () => {
     // The refresh lands: the token change re-runs `connect` with the new token.
     await act(async () => {
       signIn('T2');
-      refresh.resolve(true);
+      refresh.resolve('renewed');
     });
     expect(urls()).toEqual([streamUrl('T1'), streamUrl('T2')]);
   });
@@ -246,7 +246,7 @@ describe('useSSE reconnect', () => {
 
   it('UseSSE_ShouldOpenNoStream_WhenTheRefreshOfAnExpiredTokenIsRefused', async () => {
     mountWithToken('T1');
-    refreshMock.mockResolvedValue(false);
+    refreshMock.mockResolvedValue('refused');
     letTheTokenExpire();
 
     act(() => latest().fail());
@@ -271,7 +271,7 @@ describe('useSSE reconnect', () => {
     letTheTokenExpire();
     refreshMock.mockImplementation(async () => {
       signIn('T2');
-      return true;
+      return 'renewed';
     });
     await act(async () => latest().fail());
     expect(urls()).toEqual([streamUrl('T1'), streamUrl('T1'), streamUrl('T2')]);

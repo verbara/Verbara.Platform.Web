@@ -7,7 +7,7 @@ import { REFRESH_LEAD_MS } from './idle-config';
 import { useAuthStore } from '@/core/auth/auth-store';
 
 /**
- * The session manager's proactive refresh, end to end through the REAL `refreshAccessToken`
+ * The session manager's proactive refresh, end to end through the REAL `renewAccessToken`
  * (spec realtime-connection-lifecycle: "The access token SHALL be renewed ahead of its expiry";
  * design D9). The timer fires `REFRESH_LEAD_MS` (60 s) before `exp`; inside the `verbara-refresh`
  * Web Lock the held token is then still valid for 60 s, so a check against the 30 s request buffer
@@ -40,6 +40,8 @@ function refreshResponse(): Response {
   return new Response(
     JSON.stringify({
       accessToken: 'T2',
+      user: A_USER,
+      tenantId: 't1',
       expiresAt: new Date(Date.now() + FIFTEEN_MINUTES).toISOString(),
       permissions: ['users:user:view'],
     }),

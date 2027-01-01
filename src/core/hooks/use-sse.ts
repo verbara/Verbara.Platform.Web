@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useHasPermission } from '@/core/auth/use-has-permission';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken } from '@/core/api/client';
 import { useAgentMe } from '@/core/api/hooks/use-agents';
 import { useAgentAlertsStore } from '@/core/stores/agent-alerts-store';
 import { useAgentAiStore, type AgentSuggestion } from '@/core/stores/agent-ai-store';
@@ -21,8 +21,9 @@ const handlers: Record<string, SseEventHandler[]> = {};
  * The stream ended while the held token is expired (design D6). Platform ends the stream at the
  * token's `exp` and refuses one opened past it, and EventSource cannot read that 401 (or a 403), so
  * reopening with the held token would only spend the back-off's retries. Refresh instead: on success
- * the token change re-runs `connect` with the new token; on failure nothing reopens, and the next
- * request's pre-flight signs the user out. The SSE path never signs anyone out by itself.
+ * the token change re-runs `connect` with the new token, also when that token comes later, from the
+ * console's own renewal. After a refusal nothing reopens, and the next request's pre-flight signs the
+ * user out. The SSE path never signs anyone out by itself.
  */
 function refreshBeforeReconnecting(): void {
   const auth = useAuthStore.getState();
@@ -32,7 +33,7 @@ function refreshBeforeReconnecting(): void {
   // refresh would install the operator's token next to the impersonated tenant. The impersonation's
   // end (the banner, at `expiresAt`) swaps the token instead, and that change reopens the stream.
   if (auth.impersonation?.active) return;
-  void refreshAccessToken();
+  void renewAccessToken();
 }
 
 export function useSSE() {

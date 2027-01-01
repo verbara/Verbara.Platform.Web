@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/core/ui/button';
 import { Input } from '@/core/ui/input';
 import { useAuthStore } from '@/core/auth/auth-store';
+import { sendSignIn } from '@/core/api/refresh-turn';
+import { useSignInWithdrawal } from './use-sign-in-withdrawal';
 import {
   MFA_STEP_ERROR_KEYS,
   mfaVerifyOutcome,
@@ -53,6 +55,7 @@ export function MfaVerify({
   // A code, never display text: it picks the translation and is exposed as `data-error-code`.
   const [errorCode, setErrorCode] = useState<MfaStepErrorCode | null>(null);
   const [loading, setLoading] = useState(false);
+  const withdrawnRef = useSignInWithdrawal();
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   // The delayed return to sign-in after a spent challenge. Cancelled when the step unmounts, so it
   // never fires into a later sign-in.
@@ -71,15 +74,19 @@ export function MfaVerify({
     try {
       const body = recoveryMode ? { mfaToken, recoveryCode: code } : { mfaToken, code };
 
-      const res = await fetch('/api/v1/auth/mfa/verify', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(tenantId && { 'X-Tenant-Id': tenantId }),
+      const res = await sendSignIn(
+        '/api/v1/auth/mfa/verify',
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tenantId && { 'X-Tenant-Id': tenantId }),
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      });
+        withdrawnRef.current,
+      );
 
       if (!res.ok) {
         // The body is read once; `null` when it is absent or not JSON. Only its machine code is used.

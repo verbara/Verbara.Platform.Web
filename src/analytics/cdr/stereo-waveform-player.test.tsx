@@ -100,6 +100,8 @@ function platform(stream: (n: number) => Response) {
         return new Response(
           JSON.stringify({
             accessToken: 'minted-token',
+            user: USER,
+            tenantId: 'tenant-1',
             expiresAt: new Date(Date.now() + 600_000).toISOString(),
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },

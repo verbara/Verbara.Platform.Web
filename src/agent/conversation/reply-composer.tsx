@@ -21,7 +21,8 @@ export function ReplyComposer({ conversationId, contactName }: ReplyComposerProp
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addMessage = useConversationStore((s) => s.addMessage);
-  const sendMessageMutation = useSendMessage();
+  const markSendFailed = useConversationStore((s) => s.markSendFailed);
+  const { mutateAsync: sendMessage } = useSendMessage();
 
   // Auto-resize textarea
   useEffect(() => {
@@ -119,9 +120,12 @@ export function ReplyComposer({ conversationId, contactName }: ReplyComposerProp
       textareaRef.current.style.height = 'auto';
     }
 
-    // Send to API
-    sendMessageMutation.mutate({ conversationId, text: trimmed });
-  }, [t, text, conversationId, addMessage, clearDraft, sendMessageMutation]);
+    // The hook reports a failure. The promise, unlike a callback of `mutate`, also settles after the
+    // agent has left the conversation.
+    sendMessage({ conversationId, text: trimmed }).catch(() =>
+      markSendFailed(conversationId, message),
+    );
+  }, [t, text, conversationId, addMessage, markSendFailed, clearDraft, sendMessage]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

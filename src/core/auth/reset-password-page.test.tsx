@@ -15,6 +15,7 @@ import enCommon from '../../../public/locales/en-US/common.json';
 import esCommon from '../../../public/locales/es-419/common.json';
 import ptCommon from '../../../public/locales/pt-BR/common.json';
 import { ResetPasswordPage } from './reset-password-page';
+import { THROTTLED_BODY_TEXTS, throttledAnswers, toResponse } from '@/test/throttled-answers';
 
 const RESET_URL = '/api/v1/auth/reset-password';
 const NEW_PASSWORD = 'Correct-Horse-Battery-1';
@@ -202,7 +203,7 @@ describe('ResetPasswordPage', () => {
     ['a server failure (500, empty body)', { status: 500 }, 'reset-failed', 'reset_failed'],
     [
       'another status with a body',
-      { status: 429, body: { error: 'Too many requests' } },
+      { status: 503, body: { error: 'Too many requests' } },
       'reset-failed',
       'reset_failed',
     ],
@@ -219,6 +220,56 @@ describe('ResetPasswordPage', () => {
       );
     },
   );
+
+  it.each(throttledAnswers('60'))(
+    'submit_ShouldNameTheWaitAndKeepBothPasswords_WhenThe429Carries %s',
+    async (_body, answer) => {
+      fetchMock.mockResolvedValueOnce(toResponse(answer));
+      await renderPage();
+      await submitNewPassword();
+
+      expect({
+        error: resetError(),
+        newPassword: (field('reset-new-password') as HTMLInputElement).value,
+        confirmPassword: (field('reset-confirm-password') as HTMLInputElement).value,
+      }).toEqual({
+        error: { code: 'reset-rate-limited', text: 'Wait 60 seconds and try again.' },
+        newPassword: NEW_PASSWORD,
+        confirmPassword: NEW_PASSWORD,
+      });
+      for (const text of THROTTLED_BODY_TEXTS) {
+        expect(document.body.innerHTML).not.toContain(text);
+      }
+    },
+  );
+
+  it.each([
+    ['es-419', 'Espera 3 minutos e inténtalo de nuevo.'],
+    ['pt-BR', 'Aguarde 3 minutos e tente novamente.'],
+  ] as const)('submit_ShouldNameTheWaitInTheActiveLocale %s', async (lng, text) => {
+    fetchMock.mockResolvedValueOnce(toResponse(throttledAnswers('121')[0]![1]));
+    await renderPage('/reset-password?token=abc123', lng);
+    await submitNewPassword();
+
+    expect(resetError()).toEqual({ code: 'reset-rate-limited', text });
+  });
+
+  it('submit_ShouldCarryTheSameTokenAndSucceed_WhenTheUserSubmitsAgainAfterA429', async () => {
+    fetchMock.mockResolvedValueOnce(toResponse(throttledAnswers('60')[0]![1]));
+    await renderPage('/reset-password?token=ab%2Bcd');
+    await submitNewPassword();
+    expect(resetError()?.code).toBe('reset-rate-limited');
+
+    fireEvent.click(screen.getByTestId('reset-submit'));
+    await waitFor(() => expect(resetCalls()).toHaveLength(2));
+    await settle();
+
+    expect(resetCalls().map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
+      { token: 'ab+cd', newPassword: NEW_PASSWORD },
+      { token: 'ab+cd', newPassword: NEW_PASSWORD },
+    ]);
+    expect(screen.getByTestId('location').getAttribute('data-path')).toBe('/login');
+  });
 
   it('submit_ShouldShowTheGenericFailure_WhenTheRequestFailsOnTheNetwork', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));

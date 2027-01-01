@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { PermissionGuard } from '@/core/auth/permission-guard';
-import { refreshAccessToken } from '@/core/api/client';
+import { renewAccessToken } from '@/core/api/client';
 import { AdminSidebar } from '@/admin/sidebar';
 import { createLocaleI18n } from '@/test/locale-i18n';
 import { server } from '@/test/msw-server';
@@ -234,13 +234,15 @@ describe('an existing session refreshed to an empty list (design D4)', () => {
       http.post('/api/v1/auth/refresh', () =>
         HttpResponse.json({
           accessToken: 'refreshed-token',
+          user: { id: 'u-1' },
+          tenantId: 'tenant-1',
           expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
           permissions: [],
         }),
       ),
     );
     await act(async () => {
-      await expect(refreshAccessToken()).resolves.toBe(true);
+      await expect(renewAccessToken()).resolves.toBe('renewed');
     });
 
     expect(useAuthStore.getState().permissions).toEqual([]);

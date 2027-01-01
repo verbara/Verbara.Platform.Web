@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
 
 /**
  * A server 401 forces one real refresh before the single retry (change `cdr-list-reads-its-envelope`,
@@ -103,7 +104,12 @@ function fakeServer(options: {
       refreshes += 1;
       events.push(`refresh:${token}`);
       // Rejecting the old token server-side is what re-minting means.
-      return json({ accessToken: token, expiresAt: new Date(farExpiry()).toISOString() });
+      return json({
+        accessToken: token,
+        expiresAt: new Date(farExpiry()).toISOString(),
+        user: USER,
+        tenantId: 'tenant-1',
+      });
     }
     const auth = authorizationOf(init);
     streamAuth.push(auth);
@@ -267,7 +273,53 @@ describe('a server 401 — two tabs', () => {
   });
 });
 
-describe('refreshAccessToken — a forced call joining an unforced one', () => {
+describe('the refresh ahead of the expiry — two tabs', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** A tab with its session manager running, whose token has `LEFT_MS` left. */
+  const LEFT_MS = 65_000;
+  async function openTabWithItsSessionManager(token: string): Promise<Tab> {
+    const tab = await openTab(token);
+    const { useSessionManager } = await import('@/core/session/use-session-manager');
+    const { REFRESH_LEAD_MS } = await import('@/core/session/idle-config');
+    tab.auth.useAuthStore.setState({ tokenExpiry: Date.now() + LEFT_MS });
+    renderHook(() =>
+      useSessionManager({
+        onLogout: vi.fn(),
+        onRemoteLogout: vi.fn(),
+        // As `SessionManager` wires it.
+        onRefresh: () => tab.client.renewAccessToken(REFRESH_LEAD_MS),
+      }),
+    );
+    return tab;
+  }
+
+  it('ProactiveRefresh_ShouldBeSentOnceByEachTabInTurn_WhenBothFallDueTogether', async () => {
+    vi.useFakeTimers();
+    const tabA = await openTabWithItsSessionManager('a0');
+    const tabB = await openTabWithItsSessionManager('b0');
+    const server = fakeServer({ rejected: new Set(), minted: ['a1', 'b1'] });
+
+    await act(() => vi.advanceTimersByTimeAsync(LEFT_MS));
+
+    expect(server.refreshCount()).toBe(2);
+    expect(events).toEqual([
+      'lock-acquired:1',
+      'refresh:a1',
+      'lock-released:1',
+      'lock-acquired:2',
+      'refresh:b1',
+      'lock-released:2',
+    ]);
+    expect(tabA.auth.useAuthStore.getState().accessToken).toBe('a1');
+    expect(tabB.auth.useAuthStore.getState().accessToken).toBe('b1');
+  });
+});
+
+describe('renewAccessToken — a forced call joining an unforced one', () => {
   it('should_IssueItsOwnForcedRefreshOnce_WhenTheSharedUnforcedCallKeptTheRejectedToken', async () => {
     const tab = await openTab('t0');
     const server = fakeServer({ rejected: new Set(['t0']) });
@@ -275,12 +327,12 @@ describe('refreshAccessToken — a forced call joining an unforced one', () => {
     // An unforced refresh (the pre-flight's form) finds t0 valid and makes no request; a forced call
     // for the rejected t0 joins it in flight, then re-mints on its own.
     const [unforced, forced] = await Promise.all([
-      tab.client.refreshAccessToken(),
-      tab.client.refreshAccessToken({ force: true, rejectedToken: 't0' }),
+      tab.client.renewAccessToken(),
+      tab.client.renewAccessToken({ force: true, rejectedToken: 't0' }),
     ]);
 
-    expect(unforced).toBe(true);
-    expect(forced).toBe(true);
+    expect(unforced).toBe('renewed');
+    expect(forced).toBe('renewed');
     expect(server.refreshCount()).toBe(1);
     expect(tab.auth.useAuthStore.getState().accessToken).toBe('new-token');
   });
@@ -289,7 +341,7 @@ describe('refreshAccessToken — a forced call joining an unforced one', () => {
     const tab = await openTab('t0');
     const server = fakeServer({ rejected: new Set() });
 
-    expect(await tab.client.refreshAccessToken()).toBe(true);
+    expect(await tab.client.renewAccessToken()).toBe('renewed');
 
     expect(server.refreshCount()).toBe(0);
   });

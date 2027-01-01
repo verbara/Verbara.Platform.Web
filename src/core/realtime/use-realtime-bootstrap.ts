@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { probeSession } from '@/core/api/client';
 import { queryClient } from '@/core/api/query-client';
+import { claimSignOut, currentRenewal } from '@/core/api/session-renewal';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { safeAgentTeardown } from '@/core/session/agent-teardown';
 import { useRealtimeStore } from '@/core/stores/realtime-store';
@@ -34,7 +35,9 @@ const SESSION_ENDED_LOGIN = '/login?reason=session-ended';
  *   - `active`: one restart, remembering the token it was made with. A second server-ended close
  *     while that token is current leaves the hub `ended`, with no probe and no start, until the
  *     next refresh (the revival) or principal change (the lifecycle);
- *   - `unknown` (no HTTP verdict): nothing. The user stays signed in and the hub stays `ended`.
+ *   - `unknown` (no verdict): the user stays signed in and the hub stays `ended`. If the console is
+ *     renewing the session, the check waits for the renewal's answer: a refusal runs the sign-out of
+ *     `ended`, and a renewed token starts the hub through the revival, once.
  *
  * Start and stop are serialized inside `platform-hub` (design D3), so no effect awaits them.
  */
@@ -85,6 +88,27 @@ export function useRealtimeBootstrap() {
     // about a principal that is no longer current, so it is dropped.
     let current = true;
 
+    const signOut = async () => {
+      await safeAgentTeardown(queryClient);
+      useAuthStore.getState().logout();
+      window.location.href = SESSION_ENDED_LOGIN;
+    };
+
+    /** The check found, or started, a renewal: that one has the server's answer. */
+    const waitForTheRenewal = async () => {
+      const renewal = currentRenewal();
+      if (!renewal) return;
+      // The held token may expire meanwhile, and a sign-out by the renewal would lose the reason.
+      const giveUpClaim = claimSignOut();
+      try {
+        // The renewal belongs to the principal the check is about: when that one goes, it is cancelled
+        // and never answers `refused`.
+        if ((await renewal.settled) === 'refused') await signOut();
+      } finally {
+        giveUpClaim();
+      }
+    };
+
     const resolveEndedHub = () => {
       const token = useAuthStore.getState().accessToken;
       if (!token) return;
@@ -93,16 +117,18 @@ export function useRealtimeBootstrap() {
 
       const check = {};
       pendingCheck.current = check;
+      const release = () => {
+        if (pendingCheck.current === check) pendingCheck.current = null;
+      };
       void probeSession()
         .then(async (verdict) => {
           if (!current) return;
-          if (verdict === 'ended') {
-            await safeAgentTeardown(queryClient);
-            useAuthStore.getState().logout();
-            window.location.href = SESSION_ENDED_LOGIN;
-            return;
+          if (verdict === 'ended') return signOut();
+          if (verdict === 'unknown') {
+            // Released first, or the revival would skip the renewed token.
+            release();
+            return waitForTheRenewal();
           }
-          if (verdict !== 'active') return;
           // The probe may have applied a refreshed token; restart with the one held now.
           const restartToken = useAuthStore.getState().accessToken;
           restartedForToken.current = restartToken;
@@ -111,9 +137,7 @@ export function useRealtimeBootstrap() {
           startedForToken.current = restartToken;
           startPlatformHub().catch(() => undefined);
         })
-        .finally(() => {
-          if (pendingCheck.current === check) pendingCheck.current = null;
-        });
+        .finally(release);
     };
 
     // A store subscription rather than a selector: the app root would otherwise re-render on every

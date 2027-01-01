@@ -4,6 +4,7 @@ import type { components } from '@/core/api/generated/openapi';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { describeMintRefusal } from '@/core/api/mint-refusal';
+import { describeWaitRefusal } from '@/core/api/wait-refusal';
 import { isApiError } from '@/core/api/api-error';
 import { ownSessionRefusals, SESSION_IS_CURRENT } from '@/core/api/own-session-refusals';
 import { toastApiError } from '@/core/api/toast-api-error';
@@ -212,7 +213,7 @@ export function useDisableMfa() {
       qc.invalidateQueries({ queryKey: ['me'] });
       toast.success(t('toasts.auth.mfaDisabled'));
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(describeWaitRefusal(err, t) ?? err.message),
   });
 }
 
@@ -238,7 +239,7 @@ export function useChangePassword() {
         data,
       }),
     onSuccess: () => toast.success(t('toasts.auth.passwordChanged')),
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error) => toast.error(describeWaitRefusal(err, t) ?? err.message),
   });
 }
 

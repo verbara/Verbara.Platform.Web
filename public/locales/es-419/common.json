@@ -7,6 +7,14 @@
       "stayConnected": "Seguir conectado",
       "signOutNow": "Cerrar sesión",
       "srCountdown": "La sesión expirará en {{seconds}} segundos"
+    },
+    "renewal": {
+      "waiting": "Tu sesión sigue iniciada. La consola espera para renovarla y lo sigue intentando sola, así que no hace falta recargar. Mientras tanto, es posible que esta página no se actualice y que las acciones fallen.",
+      "paused": "Tu sesión sigue iniciada, pero todavía no se renovó. La consola lo sigue intentando sola, con menos frecuencia, así que no hace falta recargar. Mientras tanto, es posible que esta página no se actualice y que las acciones fallen.",
+      "tryNow": "Intentar ahora",
+      "signIn": "Ir a la página de inicio de sesión",
+      "requestWaiting": "No se envió porque tu sesión está esperando para renovarse. Inténtalo de nuevo en un momento.",
+      "requestOffline": "No hay conexión de red, así que esto no se pudo completar. Revisa tu conexión e inténtalo de nuevo."
     }
   },
   "app": {
@@ -125,6 +133,7 @@
     "api_key_placeholder": "Ingresa tu API key",
     "session_expired": "Tu sesión ha expirado. Inicia sesión nuevamente.",
     "session_ended": "Tu sesión ha finalizado. Inicia sesión nuevamente.",
+    "session_replaced": "Se cerró tu sesión en esta pestaña porque otra persona inició sesión desde este navegador.",
     "invalid_key": "API key inválida",
     "invalid_credentials": "Correo o contraseña inválidos",
     "account_not_active": "Esta cuenta no está activa. Contacta a tu administrador.",
@@ -153,7 +162,7 @@
     "totp_code": "Código del autenticador",
     "mfa_invalid_code": "Código inválido. Intenta nuevamente.",
     "mfa_error": "La verificación falló. Intenta nuevamente.",
-    "mfa_rate_limited": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+    "mfa_rate_limited": "Espera un momento e inténtalo de nuevo.",
     "mfa_challenge_expired": "Tu sesión expiró. Por favor, inicia sesión de nuevo.",
     "mfa_use_code": "Usar código de autenticador",
     "mfa_use_recovery": "Usar código de recuperación",
@@ -168,10 +177,17 @@
     "tenant_pending_deletion": "Tu organización está programada para eliminarse. Contacta a tu administrador.",
     "mfa_challenge_exhausted": "Demasiados códigos incorrectos. Inicia sesión de nuevo.",
     "mfa_server_error": "Ocurrió un error del servidor al verificar el código. Intenta nuevamente.",
-    "recovery_codes_throttled_seconds_one": "Los códigos de recuperación se acaban de generar. Espera {{count}} segundo e inténtalo de nuevo.",
-    "recovery_codes_throttled_seconds_many": "Los códigos de recuperación se acaban de generar. Espera {{count}} segundos e inténtalo de nuevo.",
-    "recovery_codes_throttled_seconds_other": "Los códigos de recuperación se acaban de generar. Espera {{count}} segundos e inténtalo de nuevo.",
-    "recovery_codes_throttled": "Los códigos de recuperación se acaban de generar. Espera un momento e inténtalo de nuevo."
+    "recovery_codes_throttled_seconds_one": "Espera {{count}} segundo e inténtalo de nuevo.",
+    "recovery_codes_throttled_seconds_many": "Espera {{count}} segundos e inténtalo de nuevo.",
+    "recovery_codes_throttled_seconds_other": "Espera {{count}} segundos e inténtalo de nuevo.",
+    "recovery_codes_throttled": "Espera un momento e inténtalo de nuevo.",
+    "wait_seconds_one": "Espera {{count}} segundo e inténtalo de nuevo.",
+    "wait_seconds_many": "Espera {{count}} segundos e inténtalo de nuevo.",
+    "wait_seconds_other": "Espera {{count}} segundos e inténtalo de nuevo.",
+    "wait_minutes_one": "Espera {{count}} minuto e inténtalo de nuevo.",
+    "wait_minutes_many": "Espera {{count}} minutos e inténtalo de nuevo.",
+    "wait_minutes_other": "Espera {{count}} minutos e inténtalo de nuevo.",
+    "wait_moment": "Espera un momento e inténtalo de nuevo."
   },
   "theme": {
     "label": "Tema",

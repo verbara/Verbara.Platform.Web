@@ -82,7 +82,10 @@ describe('sign-in-refusal', () => {
       'tenant-suspended': 'auth.tenant_suspended',
       'tenant-pending-deletion': 'auth.tenant_pending_deletion',
     });
-    expect(LOGIN_NOTICE_KEYS).toEqual({ 'session-ended': 'auth.session_ended' });
+    expect(LOGIN_NOTICE_KEYS).toEqual({
+      'session-ended': 'auth.session_ended',
+      'session-replaced': 'auth.session_replaced',
+    });
     expect(MINT_REFUSAL_KEYS).toEqual({
       throttledSeconds: 'auth.recovery_codes_throttled_seconds',
       throttled: 'auth.recovery_codes_throttled',
@@ -140,7 +143,8 @@ describe('sign-in-refusal', () => {
       [423, null, 'account-locked'],
       [400, null, 'invalid-credentials'],
       [404, null, 'invalid-credentials'],
-      [429, null, 'invalid-credentials'],
+      [429, null, 'rate-limited'],
+      [429, { error: 'account-inactive' }, 'rate-limited'],
       [500, null, 'invalid-credentials'],
       [503, null, 'invalid-credentials'],
       // A code is read on a 403 only: the same body on another status keeps the status mapping.
@@ -170,6 +174,13 @@ describe('sign-in-refusal', () => {
     ] as const)('ShouldReturnInvalidKey_For %i with body %o', (status, body) => {
       expect(apiKeyRefusalCode(status, body)).toBe('invalid-key');
     });
+
+    it.each([[null], [{ error: 'account-inactive' }]] as const)(
+      'ShouldReturnRateLimited_ForA429WhateverItsBody: %o',
+      (body) => {
+        expect(apiKeyRefusalCode(429, body)).toBe('rate-limited');
+      },
+    );
   });
 
   // `POST /api/v1/auth/mfa/verify`, one test per row of the spec table "The MFA verification step
@@ -320,9 +331,16 @@ describe('sign-in-refusal', () => {
 
   it.each([
     [500, { error: 'x', details: ['y'] }],
-    [429, { error: 'Too many requests' }],
+    [503, null],
     [null, null],
   ])('ResetRefusalCode_ShouldReturnResetFailed_WhenTheStatusIsNot400: %s', (status, body) => {
     expect(resetRefusalCode(status, body)).toBe('reset-failed');
   });
+
+  it.each([[{ error: 'Too many requests' }], [{ error: 'x', details: ['y'] }], [null]])(
+    'ResetRefusalCode_ShouldReturnResetRateLimited_ForA429WhateverItsBody: %o',
+    (body) => {
+      expect(resetRefusalCode(429, body)).toBe('reset-rate-limited');
+    },
+  );
 });

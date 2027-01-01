@@ -1,11 +1,16 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Page, Response, Route } from '@playwright/test';
 import { test, expect } from '@playwright/test';
 
 /**
- * Sign-in refusals say what happened (change `sign-in-refusals-say-what-happened`, task 3.2).
+ * Sign-in refusals say what happened (change `sign-in-refusals-say-what-happened`, task 3.2), and the
+ * sign-in and password-recovery forms ask to wait on a 429 (change
+ * `console-waits-when-sign-in-is-limited`).
  *
  * The refusals are answered by routes this spec installs, with the status, headers and `error` code
- * of the host change's frozen fixtures copied verbatim, so the console's mapping is exercised
+ * of the host change's frozen fixtures copied verbatim, or with the captured 429 of
+ * `anonymous-auth-throttled.v1.json` and a `Retry-After` of the test's own, so the console's mapping is exercised
  * whatever tenant state the lab holds. Every assertion reads `data-*` attributes only, so it holds
  * in every locale.
  *
@@ -18,6 +23,9 @@ const SHOULD_RUN = process.env.E2E_FULL_STACK === 'true';
 
 const LOGIN_PATH = '/api/v1/auth/login';
 const MFA_VERIFY_PATH = '/api/v1/auth/mfa/verify';
+const API_KEY_LOGIN_PATH = '/api/v1/auth/login/apikey';
+const FORGOT_PATH = '/api/v1/auth/forgot-password';
+const RESET_PATH = '/api/v1/auth/reset-password';
 
 /** A page load and one or two stubbed round trips; the budget covers a cold console bundle. */
 const TEST_BUDGET = 45_000;
@@ -56,6 +64,24 @@ const MFA_CHALLENGE = {
   headers: { 'Content-Type': 'application/json; charset=utf-8' },
   body: { requiresMfa: true, mfaToken: 'e2e-mfa-challenge-token' },
 } as const;
+
+// anonymous-auth-throttled.v1.json `throttled` (status, Content-Type, body), with a short wait.
+const CAPTURED_429 = (
+  JSON.parse(
+    readFileSync(
+      resolve(process.cwd(), 'tests/fixtures/contracts/anonymous-auth-throttled.v1.json'),
+      'utf-8',
+    ),
+  ) as { throttled: { status: number; headers: Record<string, string>; body: unknown } }
+).throttled;
+const ASKED_TO_WAIT: Stub = {
+  status: CAPTURED_429.status,
+  headers: {
+    'Content-Type': CAPTURED_429.headers['Content-Type'] ?? 'application/json',
+    'Retry-After': '2',
+  },
+  body: CAPTURED_429.body,
+};
 
 type Stub = { status: number; headers: Record<string, string>; body: unknown };
 
@@ -138,5 +164,85 @@ test.describe('Sign-in refusals (full stack, stubbed refusals)', () => {
     await expect(page.getByTestId('login-email')).toBeVisible();
     await expect(page.getByTestId('login-submit')).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
+  });
+
+  test('a password sign-in answered 429 asks to wait and keeps what the user typed', async ({
+    page,
+  }) => {
+    test.setTimeout(TEST_BUDGET);
+    await stubPost(page, LOGIN_PATH, ASKED_TO_WAIT);
+
+    await page.goto('/login');
+    expect((await submitPasswordSignIn(page)).status()).toBe(ASKED_TO_WAIT.status);
+
+    await expect(page.getByTestId('login-error')).toHaveAttribute(
+      'data-error-code',
+      'rate-limited',
+    );
+    await expect(page.getByTestId('login-email')).toHaveValue(ACCOUNT.email);
+    await expect(page.getByTestId('login-password')).toHaveValue(ACCOUNT.password);
+    await expect(page.getByTestId('login-submit')).toBeEnabled();
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test('an API-key sign-in answered 429 asks to wait and keeps the key', async ({ page }) => {
+    test.setTimeout(TEST_BUDGET);
+    await stubPost(page, API_KEY_LOGIN_PATH, ASKED_TO_WAIT);
+
+    await page.goto('/login');
+    await page.getByTestId('login-apikey-toggle').click();
+    await page.getByTestId('login-apikey-input').fill('e2e-throwaway-key');
+    const refused = page.waitForResponse((response) => isPost(response, API_KEY_LOGIN_PATH));
+    await page.getByTestId('login-apikey-submit').click();
+    expect((await refused).status()).toBe(ASKED_TO_WAIT.status);
+
+    await expect(page.getByTestId('login-error')).toHaveAttribute(
+      'data-error-code',
+      'rate-limited',
+    );
+    await expect(page.getByTestId('login-apikey-input')).toHaveValue('e2e-throwaway-key');
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test('a forgot-password request answered 429 asks to wait and does not confirm', async ({
+    page,
+  }) => {
+    test.setTimeout(TEST_BUDGET);
+    await stubPost(page, FORGOT_PATH, ASKED_TO_WAIT);
+
+    await page.goto('/forgot-password');
+    await page.getByTestId('forgot-tenant').fill('demo');
+    await page.getByTestId('forgot-email').fill(ACCOUNT.email);
+    const refused = page.waitForResponse((response) => isPost(response, FORGOT_PATH));
+    await page.getByTestId('forgot-submit').click();
+    expect((await refused).status()).toBe(ASKED_TO_WAIT.status);
+
+    await expect(page.getByTestId('forgot-error')).toHaveAttribute(
+      'data-error-code',
+      'rate-limited',
+    );
+    await expect(page.getByTestId('forgot-sent')).toHaveCount(0);
+    await expect(page.getByTestId('forgot-tenant')).toHaveValue('demo');
+    await expect(page.getByTestId('forgot-email')).toHaveValue(ACCOUNT.email);
+  });
+
+  test('a password reset answered 429 asks to wait and keeps both passwords', async ({ page }) => {
+    test.setTimeout(TEST_BUDGET);
+    await stubPost(page, RESET_PATH, ASKED_TO_WAIT);
+
+    await page.goto('/reset-password?token=e2e-throwaway-token');
+    await page.getByTestId('reset-new-password').fill(ACCOUNT.password);
+    await page.getByTestId('reset-confirm-password').fill(ACCOUNT.password);
+    const refused = page.waitForResponse((response) => isPost(response, RESET_PATH));
+    await page.getByTestId('reset-submit').click();
+    expect((await refused).status()).toBe(ASKED_TO_WAIT.status);
+
+    await expect(page.getByTestId('reset-error')).toHaveAttribute(
+      'data-error-code',
+      'reset-rate-limited',
+    );
+    await expect(page.getByTestId('reset-new-password')).toHaveValue(ACCOUNT.password);
+    await expect(page.getByTestId('reset-confirm-password')).toHaveValue(ACCOUNT.password);
+    await expect(page).toHaveURL(/\/reset-password/);
   });
 });

@@ -3,6 +3,9 @@ import { useNavigate, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '@/core/hooks/use-document-title';
 import { useAuthStore } from './auth-store';
+import { retryAfterSecondsOf } from '@/core/api/api-error';
+import { ownRefreshEnded, sendSignIn } from '@/core/api/refresh-turn';
+import { useSignInWithdrawal } from './use-sign-in-withdrawal';
 import { useTenantStore } from '@/core/tenant/tenant-store';
 import { hostTenantLabel, resolveDefaultTenant } from '../tenant/resolve-tenant';
 import { useBrandingStore } from '@/core/branding';
@@ -20,10 +23,10 @@ import type { UserProfile, Features } from './auth-store';
 import type { ForgotPasswordState } from './forgot-password-page';
 import {
   LOGIN_NOTICE_KEYS,
-  SIGN_IN_ERROR_KEYS,
   apiKeyRefusalCode,
   loginNoticeCode,
   passwordRefusalCode,
+  signInErrorText,
   type SignInErrorCode,
 } from './sign-in-refusal';
 
@@ -65,7 +68,10 @@ export function LoginPage() {
   const [apiKey, setApiKey] = useState('');
   // A code, never display text: it picks the translation and is exposed as `data-error-code`.
   const [errorCode, setErrorCode] = useState<SignInErrorCode | null>(null);
+  // The last refusal's `Retry-After`, which only the `rate-limited` text names.
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const withdrawnRef = useSignInWithdrawal();
   const [showApiKey, setShowApiKey] = useState(false);
   const [showTenant, setShowTenant] = useState(!resolveDefaultTenant());
   // The tenant field's latest value, and the last value the brand was looked up (or queued) for:
@@ -213,18 +219,23 @@ export function LoginPage() {
 
     try {
       const effectiveTenant = tenant.trim() || null;
-      const res = await fetch('/api/v1/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(effectiveTenant && { 'X-Tenant-Id': effectiveTenant }),
+      const res = await sendSignIn(
+        '/api/v1/auth/login',
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(effectiveTenant && { 'X-Tenant-Id': effectiveTenant }),
+          },
+          body: JSON.stringify({ tenantId: effectiveTenant, email, password }),
         },
-        body: JSON.stringify({ tenantId: effectiveTenant, email, password }),
-      });
+        withdrawnRef.current,
+      );
 
       if (!res.ok) {
         // The status and, on a 403, the body's machine code decide; body text is never shown.
+        setRetryAfterSeconds(retryAfterSecondsOf(res.headers.get('Retry-After')));
         setErrorCode(passwordRefusalCode(res.status, await refusalBodyOf(res)));
         return;
       }
@@ -258,6 +269,7 @@ export function LoginPage() {
       });
 
       if (!res.ok) {
+        setRetryAfterSeconds(retryAfterSecondsOf(res.headers.get('Retry-After')));
         setErrorCode(apiKeyRefusalCode(res.status, await refusalBodyOf(res)));
         return;
       }
@@ -286,12 +298,16 @@ export function LoginPage() {
     void branding.lookupTenant(value);
   }
 
-  function handleSsoLogin() {
+  async function handleSsoLogin() {
     const effectiveTenant = tenant.trim() || resolveDefaultTenant();
     if (!effectiveTenant) {
       setErrorCode('sso-no-tenant');
       return;
     }
+    // The return from single sign-on writes the refresh cookie, so a refresh of this tab ends first.
+    setLoading(true);
+    await ownRefreshEnded();
+    setLoading(false);
     const returnUrl = encodeURIComponent(window.location.origin + '/login');
     window.location.href = `/api/v1/auth/oidc/login?tenant_id=${encodeURIComponent(effectiveTenant)}&return_url=${returnUrl}`;
   }
@@ -463,7 +479,7 @@ export function LoginPage() {
               data-testid="login-error"
               data-error-code={errorCode}
             >
-              {t(SIGN_IN_ERROR_KEYS[errorCode])}
+              {signInErrorText(errorCode, retryAfterSeconds, t)}
             </p>
           )}
 
@@ -492,7 +508,7 @@ export function LoginPage() {
             type="button"
             variant="outline"
             className="w-full"
-            onClick={handleSsoLogin}
+            onClick={() => void handleSsoLogin()}
             data-testid="login-sso-button"
           >
             {t('auth.sign_in_sso')}

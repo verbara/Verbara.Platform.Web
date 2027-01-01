@@ -127,7 +127,11 @@ function MfaSection({ me, locked }: Readonly<{ me: Me; locked: boolean }>) {
   }
 
   async function handleDisable() {
-    await disableMfa.mutateAsync(disablePassword);
+    try {
+      await disableMfa.mutateAsync(disablePassword);
+    } catch {
+      return; // The hook says why. The dialog and the password stay.
+    }
     setDisableOpen(false);
     setDisablePassword('');
   }
@@ -414,7 +418,11 @@ function PasswordSection({ locked }: Readonly<{ locked: boolean }>) {
   const allValid = Object.values(checks).every(Boolean);
 
   async function handleSubmit() {
-    await changePassword.mutateAsync({ oldPassword, newPassword });
+    try {
+      await changePassword.mutateAsync({ oldPassword, newPassword });
+    } catch {
+      return; // The hook says why. The fields stay.
+    }
     setOldPassword('');
     setNewPassword('');
     setConfirmPassword('');

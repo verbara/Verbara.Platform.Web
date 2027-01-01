@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { server } from '@/test/msw-server';
 import { useAuthStore } from '@/core/auth/auth-store';
 import { useTenantStore } from '@/core/tenant/tenant-store';
-import { customFetch, customFetchWithHeaders, refreshAccessToken } from './client';
+import { customFetch, customFetchWithHeaders, renewAccessToken } from './client';
 
 /**
  * The impersonation path never borrows the operator's credentials (H17, H18; design D3, D4;
@@ -38,6 +38,8 @@ function refreshMintsTheOperatorToken() {
     return HttpResponse.json({
       accessToken: MINTED_FROM_COOKIE,
       expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      user: A_USER,
+      tenantId: 'tenant-1',
     });
   });
 }
@@ -157,12 +159,12 @@ afterEach(() => {
   if (originalLocation) Object.defineProperty(window, 'location', originalLocation);
 });
 
-describe('refreshAccessToken during an impersonation (3.1 a)', () => {
+describe('renewAccessToken during an impersonation (3.1 a)', () => {
   it('should_KeepTheImpersonationToken_WhenARefreshRunsWithoutWebLocks', async () => {
     impersonate();
     server.use(refreshMintsTheOperatorToken());
 
-    await refreshAccessToken();
+    await renewAccessToken();
 
     expect(refreshCalls).toBe(0);
     expect(useAuthStore.getState().accessToken).toBe(IMPERSONATION_TOKEN);
@@ -173,17 +175,17 @@ describe('refreshAccessToken during an impersonation (3.1 a)', () => {
     impersonate({ impersonationExpiry: Date.now() + 10_000 });
     server.use(refreshMintsTheOperatorToken());
 
-    await expect(refreshAccessToken()).resolves.toBe(true);
+    await expect(renewAccessToken()).resolves.toBe('renewed');
 
     expect(refreshCalls).toBe(0);
     expect(useAuthStore.getState().accessToken).toBe(IMPERSONATION_TOKEN);
   });
 
-  it('should_ReportFalse_WhenTheImpersonationTokenIsPastItsExpiry', async () => {
+  it('should_ReportNoVerdict_WhenTheImpersonationTokenIsPastItsExpiry', async () => {
     impersonate({ impersonationExpiry: Date.now() - 1_000 });
     server.use(refreshMintsTheOperatorToken());
 
-    await expect(refreshAccessToken()).resolves.toBe(false);
+    await expect(renewAccessToken()).resolves.toBe('undecided');
 
     expect(refreshCalls).toBe(0);
   });

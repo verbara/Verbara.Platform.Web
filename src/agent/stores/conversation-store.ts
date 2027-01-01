@@ -82,6 +82,11 @@ interface ConversationState {
    * time, so an older page lands above and a live row stays at its time (W8).
    */
   mergeMessages: (convId: string, messages: Message[]) => void;
+  /**
+   * The composer's reply could not be sent: its row stays, marked `failed`, and comes back if a history
+   * read ended it meanwhile, so the agent's text is not lost. A conversation no longer held gets nothing.
+   */
+  markSendFailed: (convId: string, message: Message) => void;
   markRead: (convId: string) => void;
   filteredConversations: () => Conversation[];
 }
@@ -145,11 +150,18 @@ export const useConversationStore = create<ConversationState>()((set, get) => ({
       return {
         messages: {
           ...s.messages,
-          [convId]: [...kept, ...messages].sort(
-            (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp),
-          ),
+          [convId]: [...kept, ...messages].sort(byTime),
         },
       };
+    }),
+
+  markSendFailed: (convId, message) =>
+    set((s) => {
+      const held = s.messages[convId];
+      if (!held) return s;
+      const others = held.filter((m) => m.id !== message.id);
+      const failed: Message = { ...message, status: 'failed' };
+      return { messages: { ...s.messages, [convId]: [...others, failed].sort(byTime) } };
     }),
 
   markRead: (convId) =>
@@ -178,6 +190,8 @@ registerSessionWorkReset(() =>
     filter: 'active',
   }),
 );
+
+const byTime = (a: Message, b: Message) => Date.parse(a.timestamp) - Date.parse(b.timestamp);
 
 /**
  * A row no `/history` page will ever name, which a read of the page therefore ends, as it always has:

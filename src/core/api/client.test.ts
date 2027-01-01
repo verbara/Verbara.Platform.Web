@@ -178,6 +178,8 @@ describe('customFetch', () => {
         HttpResponse.json({
           accessToken: 'refreshed-token',
           expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+          user: { id: 'u1' },
+          tenantId: 'tenant-1',
         }),
       ),
     );
@@ -298,6 +300,8 @@ describe('customFetch refusals as ApiError (design D1)', () => {
         HttpResponse.json({
           accessToken: 'refreshed-token',
           expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+          user: { id: 'u1' },
+          tenantId: 'tenant-1',
         }),
       ),
     );

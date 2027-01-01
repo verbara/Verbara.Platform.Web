@@ -43,7 +43,12 @@ function stubFetch(rejected: Set<string> = new Set()): ReturnType<typeof vi.fn> 
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
     if (url.pathname === REFRESH_URL) {
-      return json({ accessToken: 'new-token', expiresAt: new Date(farExpiry()).toISOString() });
+      return json({
+        accessToken: 'new-token',
+        expiresAt: new Date(farExpiry()).toISOString(),
+        user: USER,
+        tenantId: 'tenant-1',
+      });
     }
     streamCalls.push({ url: url.pathname, init });
     const headers = (init?.headers ?? {}) as Record<string, string>;

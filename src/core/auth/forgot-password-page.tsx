@@ -8,6 +8,9 @@ import { Label } from '@/core/ui/label';
 import { FieldError } from '@/core/ui/field-error';
 import { useFieldA11y } from '@/core/hooks/use-field-a11y';
 import { ArrowLeft, CircleCheckBig } from 'lucide-react';
+import { retryAfterSecondsOf } from '@/core/api/api-error';
+import { waitMessage } from '@/core/api/wait-message';
+import { RATE_LIMITED } from '@/core/api/wait-refusal';
 import { resolveDefaultTenant } from '../tenant/resolve-tenant';
 
 /**
@@ -34,6 +37,8 @@ export function ForgotPasswordPage() {
   const [tenant, setTenant] = useState(() => initialTenant(location.state));
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  // Set when Platform asked to wait (429), with its `Retry-After`: that request sent no email.
+  const [wait, setWait] = useState<{ retryAfterSeconds: number | null } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const tenantA11y = useFieldA11y(undefined, 'forgot-tenant', { required: true });
@@ -43,19 +48,27 @@ export function ForgotPasswordPage() {
     e.preventDefault();
     const tenantId = tenant.trim();
     if (!tenantId) return;
+    setWait(null);
     setLoading(true);
     try {
-      await fetch('/api/v1/auth/forgot-password', {
+      const res = await fetch('/api/v1/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Platform's ForgotPasswordRequest(TenantId, Email), camelCase on the wire.
         body: JSON.stringify({ tenantId, email }),
       });
+      // Only the 429 is told apart: Platform answers it before it looks the email up, so it says
+      // nothing about the email. A 5xx could (design D8), so it gets the confirmation too.
+      if (res.status === 429) {
+        setWait({ retryAfterSeconds: retryAfterSecondsOf(res.headers.get('Retry-After')) });
+        return;
+      }
+      setSent(true);
     } catch {
-      // Intentionally swallow — always show success
+      // A failed request gets the same confirmation, for the same reason.
+      setSent(true);
     } finally {
       setLoading(false);
-      setSent(true);
     }
   }
 
@@ -115,6 +128,15 @@ export function ForgotPasswordPage() {
                 />
                 <FieldError id={emailA11y.errorId} />
               </div>
+              {wait && (
+                <p
+                  className="text-sm text-red-600 dark:text-red-400"
+                  data-testid="forgot-error"
+                  data-error-code={RATE_LIMITED}
+                >
+                  {waitMessage(wait.retryAfterSeconds, t)}
+                </p>
+              )}
               <Button
                 type="submit"
                 className="w-full bg-brand text-brand-foreground hover:bg-brand-hover"
